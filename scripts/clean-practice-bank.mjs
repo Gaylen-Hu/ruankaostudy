@@ -28,18 +28,17 @@ const moduleChapter = {
   network: 10, security: 4, project_management: 6, legal_ip: 12,
   new_technology: 13, embedded: 8,
 };
-const firstTopicForChapter = (chapterId) => knowledgeFramework.find((chapter) => chapter.id === chapterId)?.topics[0];
 const attachFramework = (question) => {
   const preferred = moduleChapter[question.module] || null;
   const text = [question.knowledge, question.title, question.stem, question.prompt, question.description, question.writingPoints]
     .filter(Boolean).join(" ").slice(0, 12000);
   const match = classifyKnowledge(text, preferred) || classifyKnowledge(text);
   const fallbackChapter = preferred || 13;
-  const fallback = firstTopicForChapter(fallbackChapter);
   return {
     ...question,
     chapterId: match?.chapterId || fallbackChapter,
-    topicId: match?.topicId || fallback?.id || null,
+    topicId: match?.topicId || `chapter-${fallbackChapter}-review`,
+    classificationConfidence: match ? "matched" : "fallback",
   };
 };
 const previousExcluded = (raw.excludedChoices || []).map(({ qualityIssue: _qualityIssue, ...question }) => question);

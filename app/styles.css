@@ -54,6 +54,25 @@ button { cursor:pointer; }
 .metric-row > div:last-child { border-right:0; }
 .metric-row strong { color:var(--navy); font:500 30px Georgia,serif; }
 .metric-row span { color:var(--muted); font-size:11px; }
+.learning-plan-panel { margin:32px 0 0; overflow:hidden; border:1px solid var(--line); border-radius:15px; background:#fff; box-shadow:0 16px 42px rgba(23,43,77,.07); }
+.learning-plan-panel > header { display:flex; justify-content:space-between; gap:20px; align-items:center; padding:22px 25px 17px; }
+.learning-plan-panel h2 { margin:7px 0 0; color:var(--navy); font:500 27px Georgia,"Songti SC",serif; }
+.plan-navigation { display:flex; gap:7px; }
+.plan-navigation button { min-width:44px; min-height:44px; border:1px solid var(--line); border-radius:8px; padding:0 12px; background:#fff; color:var(--blue); font-size:11px; font-weight:800; }
+.plan-navigation button:disabled { cursor:not-allowed; opacity:.35; }
+.plan-progress { display:grid; grid-template-columns:1fr auto; gap:14px; align-items:center; padding:0 25px 18px; color:var(--muted); font-size:11px; }
+.plan-progress i { overflow:hidden; height:6px; border-radius:99px; background:#edf0f4; }
+.plan-progress em { display:block; height:100%; border-radius:inherit; background:linear-gradient(90deg,var(--blue),#5e91cc); }
+.plan-body { display:grid; grid-template-columns:minmax(0,1fr) minmax(340px,.7fr); gap:30px; padding:24px 25px; background:linear-gradient(120deg,#f7f9fc,#f2f5f9); }
+.plan-body > div > span { color:var(--blue); font-size:11px; font-weight:900; }
+.plan-body h3 { margin:9px 0 8px; color:var(--navy); font:500 23px/1.4 Georgia,"Songti SC",serif; }
+.plan-body p { margin:0; color:var(--muted); font-size:12px; line-height:1.75; }
+.plan-body ol { display:grid; gap:8px; margin:0; padding:0; list-style:none; }
+.plan-body li { display:grid; grid-template-columns:54px 1fr; gap:10px; align-items:center; min-height:42px; border-radius:8px; padding:8px 11px; background:#fff; }
+.plan-body li strong { color:var(--amber); font-size:11px; }
+.plan-body li span { color:var(--ink-soft); font-size:11px; }
+.learning-plan-panel > footer { display:flex; gap:10px; align-items:center; padding:16px 25px; }
+.learning-plan-panel > footer > button:not(.primary-button) { min-height:44px; border:1px solid var(--line); border-radius:9px; padding:0 15px; background:#fff; color:var(--blue); font-size:11px; font-weight:800; }
 .dashboard-grid,.review-grid,.library-grid { display:grid; grid-template-columns:1.45fr .75fr; gap:24px; padding:32px 0; }
 .progress-panel,.weakness-panel,.review-grid > article,.library-grid > article,.outline-builder { border:1px solid var(--line); border-radius:14px; padding:26px; background:var(--surface); }
 .panel-heading { display:flex; justify-content:space-between; align-items:flex-start; }
@@ -115,6 +134,9 @@ button { cursor:pointer; }
 .key-points li span { color:var(--blue); font:700 12px Georgia,serif; }
 .trap-box { border-left:3px solid var(--gold); padding:12px 18px; background:#fff8e9; }
 .trap-box p { margin:5px 0; color:#665438; }
+.worked-example { border:1px solid #cfdbea; border-radius:11px; padding:18px 20px; background:#f3f7fc; }
+.worked-example > span { display:block; margin-bottom:8px; color:var(--blue); font-size:11px; font-weight:900; letter-spacing:.08em; }
+.worked-example p { margin:0; color:var(--navy); }
 .question-callout { display:flex; justify-content:space-between; gap:18px; align-items:center; border-radius:12px; padding:20px; background:var(--blue-soft); }
 .question-callout div { display:grid; gap:6px; }
 .question-callout strong { color:var(--navy); font-size:14px; }
@@ -212,7 +234,7 @@ mark { border-radius:2px; padding:0 2px; background:#ffe6a9; color:inherit; }
   .topbar p { font-size:11px; }
   .local-state { display:none; }
   .dashboard-hero { gap:28px; padding:36px 0 30px; }
-  .hero-copy h1,.workspace-intro h1 { font-size:37px; line-height:1.16; }
+  .hero-copy h1,.workspace-intro h1 { font-size:clamp(32px,8.5vw,36px); line-height:1.16; }
   .hero-break { display:none; }
   .hero-lead,.workspace-intro p { font-size:13px; }
   .hero-actions { align-items:flex-start; flex-direction:column; }
@@ -222,6 +244,15 @@ mark { border-radius:2px; padding:0 2px; background:#ffe6a9; color:inherit; }
   .metric-row { grid-template-columns:repeat(2,1fr); }
   .metric-row > div:nth-child(2) { border-right:0; }
   .metric-row > div { padding:18px; border-bottom:1px solid var(--line); }
+  .learning-plan-panel { margin-top:22px; }
+  .learning-plan-panel > header { align-items:flex-start; flex-direction:column; padding:20px 18px 15px; }
+  .learning-plan-panel h2 { font-size:24px; }
+  .plan-navigation { width:100%; }
+  .plan-navigation button:nth-child(2) { flex:1; }
+  .plan-progress { grid-template-columns:1fr; padding:0 18px 15px; }
+  .plan-body { grid-template-columns:1fr; gap:18px; padding:20px 18px; }
+  .learning-plan-panel > footer { align-items:stretch; flex-direction:column; padding:14px 18px 18px; }
+  .learning-plan-panel > footer button { width:100%; }
   .dashboard-grid,.review-grid,.library-grid,.output-layout { grid-template-columns:1fr; gap:16px; padding:22px 0; }
   .progress-panel,.weakness-panel,.review-grid > article,.library-grid > article,.outline-builder { padding:20px; }
   .mastery-overview { grid-template-columns:1fr; }

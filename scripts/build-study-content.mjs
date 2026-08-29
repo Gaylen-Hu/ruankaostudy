@@ -2,6 +2,7 @@ import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { classifyKnowledge, knowledgeFramework } from "../app/knowledge-framework.js";
 import { knowledgeCards } from "../app/study-data.js";
+import { teachingSupplements } from "../app/teaching-supplements.js";
 
 const sourceRules = [
   { match: /核心宝典/, key: "core", title: "核心宝典", description: "系统架构设计师完整知识体系", category: "knowledge" },
@@ -248,6 +249,70 @@ const inferItemType = (text, category) => {
   if (/[?？]$/.test(text.slice(0, 90))) return "qa";
   return "knowledge";
 };
+const phaseForDay = (day) => {
+  if (day <= 14) return "基础知识";
+  if (day <= 21) return "架构基础";
+  if (day <= 25) return "一轮收束";
+  if (day <= 45) return "案例训练";
+  if (day <= 55) return "论文训练";
+  return "冲刺复盘";
+};
+const primaryTopicByDay = {
+  1: "computer-organization", 2: "storage-io", 3: "operating-system", 4: "operating-system",
+  5: "address-routing", 6: "database-design", 7: "relational-database", 8: "cryptography",
+  9: "software-process", 10: "modeling-design", 11: "testing-maintenance", 12: "testing-maintenance",
+  13: "modeling-design", 14: "risk-communication", 15: "architecture-concepts", 16: "styles-patterns",
+  17: "architecture-evaluation", 18: "reliability-analysis", 19: "architecture-concepts", 20: "ai-bigdata",
+  21: "iot-edge", 22: "economic-analysis", 23: "copyright", 24: "chapter-3-review", 25: "chapter-3-review",
+  26: "styles-patterns", 27: "styles-patterns", 28: "architecture-evaluation", 29: "architecture-evaluation",
+  30: "architecture-evaluation", 31: "nosql-distributed-data", 32: "nosql-distributed-data", 33: "database-design",
+  34: "nosql-distributed-data", 35: "nosql-distributed-data", 36: "service-distributed", 37: "network-design",
+  38: "cloud-native", 39: "service-distributed", 40: "service-distributed", 41: "iot-edge", 42: "ai-bigdata",
+  43: "ai-bigdata", 44: "ai-bigdata", 45: "ai-bigdata", 46: "architecture-evaluation", 47: "architecture-evaluation",
+  48: "architecture-evaluation", 49: "service-distributed", 50: "service-distributed", 51: "cloud-native",
+  52: "nosql-distributed-data", 53: "architecture-evaluation", 54: "architecture-evaluation", 55: "architecture-evaluation",
+  56: "chapter-3-review", 57: "chapter-3-review", 58: "chapter-3-review", 59: "chapter-3-review", 60: "chapter-3-review",
+};
+const topicLookup = new Map(knowledgeFramework.flatMap((chapter) => [
+  ...chapter.topics.map((topic) => [topic.id, { ...topic, chapterId: chapter.id }]),
+  [`chapter-${chapter.id}-review`, { id: `chapter-${chapter.id}-review`, name: "章节导读与综合题", chapterId: chapter.id }],
+]));
+const learningFiles = (await readdir(path.join("temp", "学习日志"), { withFileTypes: true }))
+  .filter((entry) => entry.isFile() && /^\d+-day\.md$/i.test(entry.name))
+  .sort((a, b) => Number(a.name.match(/^\d+/)[0]) - Number(b.name.match(/^\d+/)[0]));
+const learningDays = [];
+const learningItems = [];
+for (const entry of learningFiles) {
+  const day = Number(entry.name.match(/^\d+/)[0]);
+  const raw = await readFile(path.join("temp", "学习日志", entry.name), "utf8");
+  const title = raw.match(/^#\s+(.+)$/m)?.[1]?.trim() || `第 ${day} 天学习计划`;
+  const primaryTopic = topicLookup.get(primaryTopicByDay[day]) || topicLookup.get("architecture-concepts");
+  const sectionParts = raw.split(/^##\s+/m).slice(1);
+  const sections = sectionParts.map((part, index) => {
+    const [headingLine, ...bodyLines] = part.split(/\r?\n/);
+    const content = bodyLines.join("\n").trim();
+    const match = classifyKnowledge(`${headingLine} ${content.slice(0, 2600)}`, primaryTopic.chapterId);
+    const topic = topicLookup.get(match?.topicId) || primaryTopic;
+    const type = /自测|练习|模拟/.test(headingLine) ? "question" : /产出|论文|写作/.test(headingLine) ? "output" : /速记|清单/.test(headingLine) ? "recall" : "knowledge";
+    if (content.length >= 18) learningItems.push({
+      id: `learning-day-${day}-section-${index + 1}`,
+      pageId: `learning-day-${day}`,
+      chapterId: topic.chapterId,
+      topicId: topic.id,
+      learningLayer: day <= 25 ? "理解" : day <= 45 ? "应用" : "输出",
+      type,
+      title: headingLine.replace(/^第?[一二三四五六七八九十百\d]+[、.．]\s*/, "").trim().slice(0, 72),
+      content,
+      quality: "curated",
+      sourceRank: 0,
+      sources: [{ sourceKey: "learning_plan", sourceTitle: `60 天学习计划 · 第 ${day} 天`, page: day, pageId: `learning-day-${day}` }],
+    });
+    return { title: headingLine.trim(), type, topicId: topic.id, chapterId: topic.chapterId };
+  });
+  const selfTest = sections.filter((section) => section.type === "question").map((section) => section.title).slice(0, 3);
+  const outputs = sections.filter((section) => section.type === "output").map((section) => section.title).slice(0, 3);
+  learningDays.push({ day, title, phase: phaseForDay(day), chapterId: primaryTopic.chapterId, topicId: primaryTopic.id, selfTest, outputs, sectionCount: sections.length });
+}
 const items = pages.filter((page) => page.frameworkStatus === "organized").flatMap((page) => {
   const blocks = page.content.split(/\n{2,}/).map((text) => text.trim()).filter((text) => text.length >= 18);
   return blocks.map((content, index) => ({
@@ -264,6 +329,24 @@ const items = pages.filter((page) => page.frameworkStatus === "organized").flatM
     sources: [{ sourceKey: page.sourceKey, sourceTitle: page.sourceTitle, page: page.page, pageId: page.id }],
   }));
 });
+items.push(...learningItems);
+for (const [topicId, supplement] of Object.entries(teachingSupplements)) {
+  const topic = topicLookup.get(topicId);
+  if (!topic) continue;
+  items.push({
+    id: `teaching-supplement-${topicId}`,
+    pageId: `teaching-supplement-${topicId}`,
+    chapterId: topic.chapterId,
+    topicId,
+    learningLayer: "理解",
+    type: "teaching",
+    title: `${topic.name} · 标准教学卡`,
+    content: `${supplement.definition}\n\n${supplement.mustRemember.map((item) => `- ${item}`).join("\n")}\n\n易错点：\n${supplement.traps.map((item) => `- ${item}`).join("\n")}\n\n示例：${supplement.example}`,
+    quality: "curated",
+    sourceRank: 0,
+    sources: [{ sourceKey: "teaching_supplement", sourceTitle: "补充教学卡", page: 1, pageId: `teaching-supplement-${topicId}` }],
+  });
+}
 const dedupedItems = [];
 const itemIndex = new Map();
 for (const item of items.sort((a, b) => a.sourceRank - b.sourceRank)) {
@@ -296,11 +379,15 @@ const payload = {
   schemaVersion: 3,
   generatedAt: new Date().toISOString(),
   manifest: {
-    sourceCount: parsedSources.length,
+    sourceCount: parsedSources.length + 2,
     pageCount: pages.length,
     characterCount: pages.reduce((total, page) => total + page.content.length, 0),
   },
-  sources: parsedSources.map(({ pages: ignored, ...source }) => source),
+  sources: [
+    ...parsedSources.map(({ pages: ignored, ...source }) => source),
+    { key: "learning_plan", title: "60 天学习计划", description: "个人学习日志、每日讲义、自测与输出任务", category: "plan", file: "学习日志" },
+    { key: "teaching_supplement", title: "补充教学卡", description: "用于补齐原资料缺口的标准教学内容", category: "knowledge", file: "app/teaching-supplements.js" },
+  ],
   framework: knowledgeFramework.map((chapter) => ({
     id: chapter.id,
     name: chapter.name,
@@ -313,19 +400,23 @@ const payload = {
   })),
   chapters: chapterStats,
   items: dedupedItems,
+  learningPlan: { version: 1, startDate: "2026-08-05", examDate: "2026-10-04", totalDays: 60, days: learningDays },
   topicSummaries: Object.fromEntries(knowledgeFramework.flatMap((chapter) => chapter.topics.map((topic) => {
     const topicItems = dedupedItems.filter((item) => item.topicId === topic.id);
     const topicCards = knowledgeCards.filter((card) => classifyKnowledge(`${card.title} ${card.tag} ${card.definition} ${card.points.join(" ")}`, card.chapterId)?.topicId === topic.id);
+    const supplement = teachingSupplements[topic.id];
+    const teachingLead = topicItems.find((item) => item.sources.some((source) => source.sourceKey === "learning_plan") && item.type === "knowledge");
     return [topic.id, {
       chapterId: chapter.id,
       topicId: topic.id,
-      definition: topicCards[0]?.definition || topic.objective,
-      mustRemember: topicCards.length
+      definition: supplement?.definition || topicCards[0]?.definition || teachingLead?.content.split(/\n{2,}/)[0].replace(/[#*_`]/g, "").slice(0, 320) || topic.objective,
+      mustRemember: supplement?.mustRemember || (topicCards.length
         ? [...new Set(topicCards.flatMap((card) => card.points))].slice(0, 6)
-        : topicItems.filter((item) => ["记忆", "理解"].includes(item.learningLayer) && item.quality === "normal").slice(0, 5).map((item) => item.content.slice(0, 180)),
-      traps: topicCards.length
+        : topicItems.filter((item) => ["记忆", "理解"].includes(item.learningLayer) && ["normal", "curated"].includes(item.quality)).slice(0, 5).map((item) => item.content.replace(/[#*_`]/g, "").slice(0, 180))),
+      traps: supplement?.traps || (topicCards.length
         ? topicCards.map((card) => card.trap).filter(Boolean).slice(0, 5)
-        : topicItems.filter((item) => item.type === "comparison" || /易错|注意|区别|不能|不是/.test(item.content)).slice(0, 4).map((item) => item.content.slice(0, 180)),
+        : topicItems.filter((item) => item.type === "comparison" || /易错|注意|区别|不能|不是/.test(item.content)).slice(0, 4).map((item) => item.content.replace(/[#*_`]/g, "").slice(0, 180))),
+      example: supplement?.example || "",
       itemCount: topicItems.length,
     }];
   }))),

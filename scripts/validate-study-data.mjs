@@ -1,0 +1,31 @@
+import { readFile } from "node:fs/promises";
+import { knowledgeFramework } from "../app/knowledge-framework.js";
+
+const study = JSON.parse(await readFile(new URL("../public/data/study-content.json", import.meta.url), "utf8"));
+const bank = JSON.parse(await readFile(new URL("../public/practice/data/bank.json", import.meta.url), "utf8"));
+const failures = [];
+const assert = (condition, message) => { if (!condition) failures.push(message); };
+const chapterIds = new Set(knowledgeFramework.map((chapter) => chapter.id));
+const topicIds = new Set(knowledgeFramework.flatMap((chapter) => [...chapter.topics.map((topic) => topic.id), `chapter-${chapter.id}-review`]));
+const meaningless = /^(解析|例如|例|答案|参考答案|说明|知识点|问题)[：:]?$/;
+
+assert(study.schemaVersion === 3, "study-content schemaVersion 应为 3");
+assert(study.pages.filter((page) => page.frameworkStatus === "organized").length === 753, "应有 753 页有效资料进入知识框架");
+assert(study.pages.filter((page) => page.frameworkStatus === "reference").length === 2, "应保留 2 页参考索引");
+assert(study.items.length > 0, "语义条目不能为空");
+assert(!study.items.some((item) => meaningless.test(item.title)), "语义条目不能使用无意义标题");
+assert(study.items.every((item) => chapterIds.has(item.chapterId) && topicIds.has(item.topicId)), "所有语义条目必须映射到合法章节与主题");
+assert(Object.keys(study.topicSummaries || {}).length === 52, "应生成 52 个主题摘要");
+
+for (const [type, rows] of [["选择题", bank.choices], ["案例", bank.cases], ["论文", bank.essays]]) {
+  assert(rows.every((item) => chapterIds.has(item.chapterId) && topicIds.has(item.topicId)), `${type}必须全部映射章节与主题`);
+}
+assert(bank.choices.length === 1778, "可作答选择题应为 1778 道");
+assert(bank.excludedChoices.length === 44, "应保留 44 道缺图排除题");
+
+if (failures.length) {
+  console.error(failures.map((message) => `- ${message}`).join("\n"));
+  process.exitCode = 1;
+} else {
+  console.log(`Validated: 753 organized pages, ${study.items.length} semantic items, 52 topics, ${bank.choices.length} active choices.`);
+}

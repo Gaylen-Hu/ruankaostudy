@@ -1,8 +1,10 @@
 const DB_NAME = "ruankaoPracticeDb";
-const DB_VERSION = 2;
+const DB_VERSION = 3;
 const ATTEMPTS_STORE = "attempts";
 const BOOKMARKS_STORE = "bookmarks";
 const META_STORE = "meta";
+const CONTENT_STATE_STORE = "contentState";
+const LEARNING_EVENTS_STORE = "learningEvents";
 
 export function openPracticeDb() {
   return new Promise((resolve, reject) => {
@@ -24,16 +26,39 @@ export function openPracticeDb() {
       if (!db.objectStoreNames.contains(META_STORE)) {
         db.createObjectStore(META_STORE, { keyPath: "key" });
       }
+      if (!db.objectStoreNames.contains(CONTENT_STATE_STORE)) {
+        const content = db.createObjectStore(CONTENT_STATE_STORE, { keyPath: "id" });
+        content.createIndex("kind", "kind", { unique: false });
+        content.createIndex("updatedAt", "updatedAt", { unique: false });
+        content.createIndex("chapterId", "chapterId", { unique: false });
+        content.createIndex("topicId", "topicId", { unique: false });
+      }
+      if (!db.objectStoreNames.contains(LEARNING_EVENTS_STORE)) {
+        const events = db.createObjectStore(LEARNING_EVENTS_STORE, { keyPath: "id", autoIncrement: true });
+        events.createIndex("type", "type", { unique: false });
+        events.createIndex("occurredAt", "occurredAt", { unique: false });
+        events.createIndex("chapterId", "chapterId", { unique: false });
+        events.createIndex("topicId", "topicId", { unique: false });
+      }
     };
   });
 }
 
 export async function addAttempt(attempt) {
   const db = await openPracticeDb();
-  return write(db, ATTEMPTS_STORE, {
+  const record = await write(db, ATTEMPTS_STORE, {
     ...attempt,
     answeredAt: attempt.answeredAt || new Date().toISOString(),
   });
+  await write(db, LEARNING_EVENTS_STORE, {
+    type: "question-attempt",
+    questionId: attempt.questionId,
+    chapterId: attempt.chapterId || null,
+    topicId: attempt.topicId || null,
+    correct: Boolean(attempt.correct),
+    occurredAt: record.answeredAt,
+  });
+  return record;
 }
 
 export async function getAttempts() {

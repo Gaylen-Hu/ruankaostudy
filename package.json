@@ -1,10 +1,13 @@
 {
   "name": "ruankao-study-hub",
   "version": "1.0.0",
+  "type": "module",
   "private": true,
   "scripts": {
     "dev": "vite",
-    "build": "vite build && node scripts/prepare-server.mjs",
+    "build:content": "node scripts/build-study-content.mjs && node scripts/clean-practice-bank.mjs",
+    "validate:data": "node scripts/validate-study-data.mjs",
+    "build": "npm run build:content && npm run validate:data && vite build && node scripts/prepare-server.mjs",
     "start": "vite preview"
   },
   "dependencies": {

@@ -47,12 +47,12 @@ const state = {
 
 const $ = (id) => document.getElementById(id);
 const viewTitles = {
-  practice: "选择题",
-  wrong: "错题",
-  stats: "统计",
+  practice: "选择题训练",
+  wrong: "错题复习",
+  stats: "学习统计",
   cases: "案例分析",
-  essays: "论文",
-  data: "数据",
+  essays: "论文训练",
+  data: "数据管理",
 };
 
 async function init() {
@@ -61,10 +61,17 @@ async function init() {
     state.bank = await response.json();
     state.attempts = await getAttempts();
     state.bookmarks = await getBookmarks();
+    const params = new URLSearchParams(window.location.search);
+    const requestedMode = params.get("mode");
+    if (["special", "continue", "review"].includes(requestedMode)) state.mode = requestedMode;
+    state.filters.chapter = params.get("chapter") || "all";
+    state.filters.topic = params.get("topic") || "all";
     initFilters();
     applyFilters();
     bindEvents();
     renderAll();
+    const requestedView = params.get("view");
+    if (requestedView && viewTitles[requestedView]) switchView(requestedView);
   } catch (error) {
     showNotice(`初始化失败：${error.message}`, "error");
   }
@@ -135,6 +142,8 @@ function readFilters() {
     sourceType: $("sourceFilter").value,
     term: $("termFilter").value,
     module: $("moduleFilter").value,
+    chapter: state.filters.chapter || "all",
+    topic: state.filters.topic || "all",
     status: $("statusFilter").value,
     keyword: $("keywordFilter").value,
   };
@@ -179,9 +188,10 @@ function renderOverview() {
   const mockTerms = state.bank.manifest.scope.mock_terms || [];
   const realCount = state.bank.manifest.counts.choice_real || state.bank.choices.filter((item) => item.sourceType === "real").length;
   const mockCount = state.bank.manifest.counts.choice_mock || state.bank.choices.filter((item) => item.sourceType === "mock").length;
+  const excludedVisualCount = state.bank.manifest.quality?.excludedMissingVisual || 0;
   const realRange = realTerms.length ? `${realTerms[0]} 至 ${realTerms.at(-1)}，共 ${realTerms.length} 个批次` : "暂无真题";
   $("sourceSummary").textContent = `${state.bank.choices.length} 道选择题，${state.bank.cases.length} 道案例，${state.bank.essays.length} 道论文`;
-  $("sourceDetail").textContent = `真题 ${realCount} 道：${realRange}；模拟 ${mockCount} 道：${mockTerms.length} 套。每题下方显示年份、题号、模块和来源文件。`;
+  $("sourceDetail").textContent = `真题 ${realCount} 道：${realRange}；模拟 ${mockCount} 道：${mockTerms.length} 套。${excludedVisualCount ? `已自动过滤 ${excludedVisualCount} 道缺少配图、无法独立作答的题。` : ""}每题下方显示年份、题号、模块和来源文件。`;
 }
 
 function renderModeCounts() {
@@ -334,6 +344,8 @@ async function submitCurrentAnswer(answer) {
     sourceType: question.sourceType,
     term: question.term,
     module: question.module,
+    chapterId: question.chapterId || null,
+    topicId: question.topicId || null,
     knowledge: question.knowledge || "",
     answer: graded.answer,
     correctAnswer: graded.correctAnswer,
@@ -363,6 +375,7 @@ function renderAnswerResult(question, graded, options = {}) {
       <span>你的答案 ${escapeHtml(graded.answer)} · 正确答案 ${escapeHtml(graded.correctAnswer)}</span>
     </div>
     <div class="analysis-body ${question.analysisKind !== "available" ? "analysis-muted" : ""}">${renderRichText(question.analysis || "暂无解析")}</div>
+    ${question.topicId ? `<a class="topic-back-link" href="/?view=framework&chapter=${encodeURIComponent(question.chapterId || "")}&topic=${encodeURIComponent(question.topicId)}">返回对应知识主题 →</a>` : ""}
     ${options.review ? `<button class="retry-answer" type="button">再次作答</button>` : ""}
   `;
   result.querySelector(".retry-answer")?.addEventListener("click", () => {

@@ -2,6 +2,8 @@ export const emptyFilters = {
   sourceType: "all",
   term: "all",
   module: "all",
+  chapter: "all",
+  topic: "all",
   status: "all",
   keyword: "",
 };
@@ -26,6 +28,8 @@ export function filterQuestions(questions, attempts, filters = emptyFilters) {
     if (filters.sourceType && filters.sourceType !== "all" && item.sourceType !== filters.sourceType) return false;
     if (filters.term && filters.term !== "all" && item.term !== filters.term) return false;
     if (filters.module && filters.module !== "all" && item.module !== filters.module) return false;
+    if (filters.chapter && filters.chapter !== "all" && Number(item.chapterId) !== Number(filters.chapter)) return false;
+    if (filters.topic && filters.topic !== "all" && item.topicId !== filters.topic) return false;
     if (filters.status === "wrong" && latest.get(item.id)?.correct !== false) return false;
     if (filters.status === "unanswered" && latest.has(item.id)) return false;
     if (filters.status === "due" && !memory.get(item.id)?.due) return false;
@@ -57,7 +61,8 @@ export function buildPracticeSet(questions, attempts, options = {}) {
   }
 
   if (mode === "special") {
-    const module = filters.module === "all" ? inferWeakModule(attempts) : filters.module;
+    const hasFrameworkScope = filters.chapter !== "all" || filters.topic !== "all";
+    const module = hasFrameworkScope ? "all" : filters.module === "all" ? inferWeakModule(attempts) : filters.module;
     return sortQuestionsForPractice(filterQuestions(questions, attempts, { ...filters, module, status: filters.status || "all" }));
   }
 

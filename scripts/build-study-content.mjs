@@ -1,0 +1,337 @@
+import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
+import path from "node:path";
+import { classifyKnowledge, knowledgeFramework } from "../app/knowledge-framework.js";
+import { knowledgeCards } from "../app/study-data.js";
+
+const sourceRules = [
+  { match: /核心宝典/, key: "core", title: "核心宝典", description: "系统架构设计师完整知识体系", category: "knowledge" },
+  { match: /默写本/, key: "recall", title: "主动默写本", description: "挖空式回忆与重点概念复习", category: "recall" },
+  { match: /论文提炼/, key: "essay_notes", title: "论文提炼", description: "论文论点、技术措施与架构素材", category: "essay" },
+  { match: /论文范文/, key: "essay_examples", title: "论文范文", description: "架构风格、云原生、安全与 ABSD 范文", category: "essay" },
+  { match: /案例提炼/, key: "case_notes", title: "案例提炼", description: "案例题常见问法与标准答题要点", category: "case" },
+  { match: /架构知识点集锦/, key: "architecture_essentials", title: "架构精华集锦", description: "按章节梳理的考情与架构知识精讲", category: "knowledge" },
+  { match: /经典100题/, key: "classic_questions", title: "经典 100 题", description: "带答案解析的高频选择题训练", category: "question" },
+  { match: /考前二十问/, key: "preexam_qa", title: "考前二十问", description: "考前高频问答与概念串联", category: "review" },
+  { match: /考前几页纸/, key: "cheat_sheet", title: "考前几页纸", description: "临考快速扫描的核心速记", category: "review" },
+  { match: /双色笔记/, key: "color_notes", title: "双色笔记", description: "完整答案版章节笔记", category: "knowledge" },
+  { match: /思维导图/, key: "mind_map", title: "思维导图", description: "知识结构与概念关联导图文本", category: "map" },
+  { match: /易混淆知识点/, key: "confusions", title: "易混淆知识点", description: "相似概念边界与对照记忆", category: "comparison" },
+  { match: /重要知识点100条/, key: "key_points_100", title: "重要知识点 100 条", description: "按高频程度整理的百条考前重点", category: "review" },
+];
+
+const chapterNames = knowledgeFramework.map((chapter) => chapter.name);
+
+const noisePatterns = [
+  /^#\s/,
+  /^e[)）]?希赛$/,
+  /^内部资料[，,]?禁止传播$/,
+  /^本资料为非学员版本$/,
+  /^希赛网[:：]/,
+  /^学员版本请联系希赛网客服/,
+  /^希赛网.*在线职业教育平台$/,
+  /^客服热线[:：]/,
+  /^\d+\s*\/\s*\d+$/,
+  /^[.…]+\d{1,3}$/,
+];
+
+function chapterIdFromName(line) {
+  if (line.includes("系统工程") || line.includes("信息系统基础")) return 1;
+  if (line.includes("软件工程")) return 2;
+  if (line.includes("软件架构")) return 3;
+  if (line.includes("信息安全")) return 4;
+  if (line.includes("可靠性")) return 5;
+  if (line.includes("项目管理")) return 6;
+  if (line.includes("计算机系统") || line.includes("操作系统") || line.includes("计算机组成")) return 7;
+  if (line.includes("嵌入式")) return 8;
+  if (line.includes("数据库")) return 9;
+  if (line.includes("计算机网络")) return 10;
+  if (line.includes("数学") || line.includes("经济管理")) return 11;
+  if (line.includes("知识产权") || line.includes("标准化")) return 12;
+  if (line.includes("未来信息") || line.includes("综合技术")) return 13;
+  return null;
+}
+
+function chapterIdFromLine(line) {
+  if (!/^第(?:[一二三四五六七八九十百]+|\d+)章/.test(line)) return null;
+  return chapterIdFromName(line);
+}
+
+function sectionChapterIdFromLine(line) {
+  if (!/^(?:[一二三四五六七八九十百]+、|.{2,20}章节[：:]?$)/.test(line)) return null;
+  return chapterIdFromName(line);
+}
+
+function cleanLines(raw) {
+  return raw
+    .split(/\r?\n/)
+    .map((line) => line.trim().replaceAll("**", "").replace(/\s+/g, " "))
+    .filter(Boolean)
+    .filter((line) => !noisePatterns.some((pattern) => pattern.test(line)));
+}
+
+function isStructural(line) {
+  return /^第(?:[一二三四五六七八九十百]+|\d+)章/.test(line)
+    || /^\d+(\.\d+)*[^\d]/.test(line)
+    || /^知识点\d+/.test(line)
+    || /^论.{2,50}$/.test(line)
+    || /^(目录|范例|摘要部分|正文部分)[：:]?$/.test(line)
+    || /^[一二三四五六七八九十]+、/.test(line)
+    || (line.length <= 32 && /[：:]$/.test(line));
+}
+
+function toParagraphs(lines) {
+  const paragraphs = [];
+  let current = "";
+  const flush = () => {
+    if (current.trim()) paragraphs.push(current.trim());
+    current = "";
+  };
+
+  for (const line of lines) {
+    if (isStructural(line)) {
+      flush();
+      paragraphs.push(line);
+      continue;
+    }
+    current += line;
+    if (/[。！？；：.!?;:]$/.test(line) || current.length >= 180) flush();
+  }
+  flush();
+  return paragraphs;
+}
+
+function findEssaySection(lines, previous) {
+  const exampleTitle = lines.find((line) => /^论.{2,50}$/.test(line));
+  if (exampleTitle) return exampleTitle;
+  const topic = lines.find((line) => line.length <= 30
+    && /[：:]$/.test(line)
+    && /(系统|架构|设计|安全|数据库|数据|云|软件|分布式|可靠|测试|维护|建模)/.test(line)
+    && !/^(原理|优点|缺点|作用|例如)[：:]$/.test(line));
+  return topic?.replace(/[：:]$/, "") || previous;
+}
+
+function findGeneralSection(lines, previous) {
+  const section = lines.slice(0, 40).find((line) => line.length <= 42
+    && (/^[一二三四五六七八九十百]+、/.test(line) || /章节[：:]$/.test(line)));
+  return section?.replace(/[：:]$/, "") || previous;
+}
+
+function makePageTitle(lines, source, page, chapterId, section) {
+  if (lines.includes("目录")) return "目录";
+  const candidate = lines.find((line) => line.length <= 54
+    && !/^第(?:[一二三四五六七八九十百]+|\d+)章/.test(line)
+    && (/^知识点\d+/.test(line)
+      || /^\d+(\.\d+)+/.test(line)
+      || /^论.{2,50}$/.test(line)
+      || (line.length <= 28 && /[：:]$/.test(line))));
+  if (candidate) return candidate.replace(/[，。]$/, "");
+  if (section) return section;
+  if (chapterId) return chapterNames[chapterId - 1];
+  return `${source.title} · 第 ${page} 页`;
+}
+
+async function parseSource(source) {
+  const raw = await readFile(path.join("temp", source.file), "utf8");
+  const split = raw.split(/^## 第 (\d+) 页\s*$/m);
+  const pages = [];
+  let currentChapterId = null;
+  let currentSection = "";
+
+  for (let index = 1; index < split.length; index += 2) {
+    const page = Number(split[index]);
+    const lines = cleanLines(split[index + 1] || "");
+    if (!lines.length) continue;
+
+    const chapterMatches = lines.map(chapterIdFromLine).filter(Boolean);
+    const sectionChapter = lines.slice(0, 40).map(sectionChapterIdFromLine).find(Boolean);
+    const isContents = lines.includes("目录")
+      || chapterMatches.length >= 4
+      || (source.key === "core" && page <= 6);
+    if (!isContents && chapterMatches.length) currentChapterId = chapterMatches[0];
+    else if (!isContents && sectionChapter) currentChapterId = sectionChapter;
+    if (source.category === "essay") currentSection = findEssaySection(lines, currentSection);
+    else if (["case", "question"].includes(source.category)) currentSection = findGeneralSection(lines, currentSection);
+
+    const paragraphs = toParagraphs(lines);
+    const content = paragraphs.join("\n\n");
+    pages.push({
+      id: `${source.key}-${page}`,
+      sourceKey: source.key,
+      sourceTitle: source.title,
+      category: source.category,
+      page,
+      chapterId: isContents ? null : currentChapterId,
+      chapterName: isContents || !currentChapterId ? "" : chapterNames[currentChapterId - 1],
+      section: currentSection,
+      title: makePageTitle(lines, source, page, isContents ? null : currentChapterId, currentSection),
+      content,
+      preview: content.replace(/\n+/g, " ").slice(0, 180),
+    });
+  }
+
+  return { ...source, pageCount: pages.length, pages };
+}
+
+const discoveredFiles = (await readdir("temp", { withFileTypes: true }))
+  .filter((entry) => entry.isFile() && entry.name.toLocaleLowerCase().endsWith(".md"))
+  .map((entry) => entry.name)
+  .sort((a, b) => a.localeCompare(b, "zh-CN"));
+
+const sources = discoveredFiles.map((file, index) => {
+  const rule = sourceRules.find((item) => item.match.test(file));
+  if (rule) return { ...rule, file };
+  const title = file
+    .replace(/^2025年上半年系统架构设计师/, "")
+    .replace(/【.*?】/g, "")
+    .replace(/\.md$/i, "") || `补充资料 ${index + 1}`;
+  return {
+    key: `extra_${index + 1}`,
+    title,
+    description: "自动发现的补充学习资料",
+    category: "extra",
+    file,
+  };
+}).sort((a, b) => {
+  const aIndex = sourceRules.findIndex((rule) => rule.key === a.key);
+  const bIndex = sourceRules.findIndex((rule) => rule.key === b.key);
+  return (aIndex < 0 ? 999 : aIndex) - (bIndex < 0 ? 999 : bIndex);
+});
+
+const parsedSources = await Promise.all(sources.map(parseSource));
+const rawPages = parsedSources.flatMap((source) => source.pages);
+const learningLayerByCategory = {
+  knowledge: "理解",
+  map: "理解",
+  recall: "记忆",
+  review: "记忆",
+  comparison: "记忆",
+  question: "应用",
+  case: "应用",
+  essay: "输出",
+  extra: "补充",
+};
+const pages = rawPages.map((page) => {
+  const learningLayer = learningLayerByCategory[page.category] || "补充";
+  if (page.title === "目录") return { ...page, topicId: null, topicName: "资料索引", learningLayer, frameworkStatus: "reference" };
+  const text = `${page.title} ${page.section} ${page.content.slice(0, 2400)}`;
+  const match = page.chapterId ? classifyKnowledge(text, page.chapterId) : classifyKnowledge(text);
+  if (!match && page.chapterId) return {
+    ...page,
+    topicId: `chapter-${page.chapterId}-review`,
+    topicName: "章节导读与综合题",
+    learningLayer,
+    frameworkStatus: "organized",
+  };
+  if (!match) return { ...page, topicId: null, topicName: "资料索引", learningLayer, frameworkStatus: "reference" };
+  return {
+    ...page,
+    chapterId: page.chapterId || match.chapterId,
+    chapterName: chapterNames[(page.chapterId || match.chapterId) - 1],
+    topicId: match.topicId,
+    topicName: match.topicName,
+    learningLayer,
+    frameworkStatus: "organized",
+  };
+});
+const meaninglessTitle = /^(解析|例如|例|答案|参考答案|说明|知识点|问题)[：:]?$/;
+const sourceRank = { core: 1, architecture_essentials: 2, color_notes: 3, key_points_100: 4, cheat_sheet: 5, recall: 6, preexam_qa: 7, confusions: 8, classic_questions: 9, case_notes: 10, essay_notes: 11, essay_examples: 12 };
+const cleanItemTitle = (value, page) => {
+  const cleaned = String(value || "").replace(/^(?:解析|例如|例|答案|参考答案|说明)[：:]\s*/u, "").replace(/[：:]$/, "").trim();
+  if (cleaned && !meaninglessTitle.test(cleaned)) return cleaned.slice(0, 72);
+  return page.topicName || page.chapterName || `${page.sourceTitle}第 ${page.page} 页`;
+};
+const inferItemType = (text, category) => {
+  if (category === "essay") return "essay";
+  if (category === "case") return "case";
+  if (category === "question" || /^(?:问题|问|例题|【例)/.test(text)) return "question";
+  if (/区别|对比|比较|异同/.test(text)) return "comparison";
+  if (/[?？]$/.test(text.slice(0, 90))) return "qa";
+  return "knowledge";
+};
+const items = pages.filter((page) => page.frameworkStatus === "organized").flatMap((page) => {
+  const blocks = page.content.split(/\n{2,}/).map((text) => text.trim()).filter((text) => text.length >= 18);
+  return blocks.map((content, index) => ({
+    id: `${page.id}-item-${index + 1}`,
+    pageId: page.id,
+    chapterId: page.chapterId,
+    topicId: page.topicId,
+    learningLayer: page.learningLayer,
+    type: inferItemType(content, page.category),
+    title: cleanItemTitle(index === 0 ? page.title : content.split(/[。；\n]/)[0], page),
+    content,
+    quality: /(?:识别|乱码|[?？]{3,}|□{2,}|\b[A-Za-z]\s+[A-Za-z]\s+[A-Za-z]\b)/.test(content) ? "low-ocr" : "normal",
+    sourceRank: sourceRank[page.sourceKey] || 99,
+    sources: [{ sourceKey: page.sourceKey, sourceTitle: page.sourceTitle, page: page.page, pageId: page.id }],
+  }));
+});
+const dedupedItems = [];
+const itemIndex = new Map();
+for (const item of items.sort((a, b) => a.sourceRank - b.sourceRank)) {
+  const signature = `${item.topicId}:${item.content.replace(/\s+/g, "").slice(0, 90)}`;
+  const existing = itemIndex.get(signature);
+  if (existing) existing.sources.push(...item.sources);
+  else { itemIndex.set(signature, item); dedupedItems.push(item); }
+}
+const chapterStats = knowledgeFramework.map((chapter) => {
+  const chapterId = chapter.id;
+  const chapterPages = pages.filter((page) => page.chapterId === chapterId);
+  return {
+    chapterId,
+    name: chapter.name,
+    pageCount: chapterPages.length,
+    corePages: chapterPages.filter((page) => page.sourceKey === "core").length,
+    recallPages: chapterPages.filter((page) => page.sourceKey === "recall").length,
+    topics: [...chapter.topics, { id: `chapter-${chapterId}-review`, name: "章节导读与综合题", objective: "收纳跨主题概览和综合练习" }].map((topic, index) => ({
+      id: topic.id,
+      name: topic.name,
+      objective: topic.objective,
+      order: index + 1,
+      pageCount: chapterPages.filter((page) => page.topicId === topic.id).length,
+      sourceCount: new Set(chapterPages.filter((page) => page.topicId === topic.id).map((page) => page.sourceKey)).size,
+    })),
+  };
+});
+
+const payload = {
+  schemaVersion: 3,
+  generatedAt: new Date().toISOString(),
+  manifest: {
+    sourceCount: parsedSources.length,
+    pageCount: pages.length,
+    characterCount: pages.reduce((total, page) => total + page.content.length, 0),
+  },
+  sources: parsedSources.map(({ pages: ignored, ...source }) => source),
+  framework: knowledgeFramework.map((chapter) => ({
+    id: chapter.id,
+    name: chapter.name,
+    focus: chapter.focus,
+    priority: chapter.priority,
+    topics: [
+      ...chapter.topics.map(({ keywords: ignored, ...topic }) => topic),
+      { id: `chapter-${chapter.id}-review`, name: "章节导读与综合题", objective: "收纳跨主题概览和综合练习" },
+    ],
+  })),
+  chapters: chapterStats,
+  items: dedupedItems,
+  topicSummaries: Object.fromEntries(knowledgeFramework.flatMap((chapter) => chapter.topics.map((topic) => {
+    const topicItems = dedupedItems.filter((item) => item.topicId === topic.id);
+    const topicCards = knowledgeCards.filter((card) => classifyKnowledge(`${card.title} ${card.tag} ${card.definition} ${card.points.join(" ")}`, card.chapterId)?.topicId === topic.id);
+    return [topic.id, {
+      chapterId: chapter.id,
+      topicId: topic.id,
+      definition: topicCards[0]?.definition || topic.objective,
+      mustRemember: topicCards.length
+        ? [...new Set(topicCards.flatMap((card) => card.points))].slice(0, 6)
+        : topicItems.filter((item) => ["记忆", "理解"].includes(item.learningLayer) && item.quality === "normal").slice(0, 5).map((item) => item.content.slice(0, 180)),
+      traps: topicCards.length
+        ? topicCards.map((card) => card.trap).filter(Boolean).slice(0, 5)
+        : topicItems.filter((item) => item.type === "comparison" || /易错|注意|区别|不能|不是/.test(item.content)).slice(0, 4).map((item) => item.content.slice(0, 180)),
+      itemCount: topicItems.length,
+    }];
+  }))),
+  pages,
+};
+
+await mkdir(path.join("public", "data"), { recursive: true });
+await writeFile(path.join("public", "data", "study-content.json"), JSON.stringify(payload), "utf8");
+console.log(`Generated ${payload.manifest.pageCount} indexed pages from ${payload.manifest.sourceCount} sources.`);

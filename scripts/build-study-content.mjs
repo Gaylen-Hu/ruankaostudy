@@ -375,8 +375,70 @@ const chapterStats = knowledgeFramework.map((chapter) => {
   };
 });
 
+const memoryModeFor = (text) => {
+  if (/(?:=|公式|四条件|三维结构|分类：|流程：|ACID|PV|EV|AC|RTO|RPO|MTBF|MTTR|SISD|SIMD|MISD|MIMD|\b\d{2,3}\b)/i.test(text)) return "remember";
+  if (/(?:适合|用于|选择|判断|计算|设计|规划|验证|应当|必须|优先|通过)/.test(text)) return "apply";
+  return "understand";
+};
+const modeMeta = {
+  remember: { label: "需记忆", why: "名称、组成或公式需要在题目中直接调用；先理解含义，再准确复述。", practice: "遮住答案，完整写出关键词、组成或公式。" },
+  understand: { label: "需理解", why: "这是机制、因果或概念边界；能用自己的话讲清即可，不要求逐字背诵。", practice: "用“因为……所以……”解释，并给出一个反例。" },
+  apply: { label: "需会用", why: "这是场景判断或解题规则；重点是识别触发条件并正确选用。", practice: "自己构造一个题干，说明何时使用、何时不使用。" },
+};
+const examUseFor = (chapter) => chapter.priority === "核心"
+  ? "选择题用于概念定位；案例题要能解释设计理由、质量影响与改进措施。"
+  : chapter.priority === "记忆"
+    ? "主要用于选择题的术语、边界与规则辨析，精确记忆范围以卡片标注为准。"
+    : "先完成选择题的概念辨析，再把规则用于计算、判断或简单场景分析。";
+
+const topicSummaries = Object.fromEntries(knowledgeFramework.flatMap((chapter) => chapter.topics.map((topic) => {
+  const topicItems = dedupedItems.filter((item) => item.topicId === topic.id);
+  const topicCards = knowledgeCards.filter((card) => classifyKnowledge(`${card.title} ${card.tag} ${card.definition} ${card.points.join(" ")}`, card.chapterId)?.topicId === topic.id);
+  const supplement = teachingSupplements[topic.id];
+  const teachingLead = topicItems.find((item) => item.sources.some((source) => source.sourceKey === "learning_plan") && item.type === "knowledge");
+  return [topic.id, {
+    chapterId: chapter.id,
+    topicId: topic.id,
+    definition: supplement?.definition || topicCards[0]?.definition || teachingLead?.content.split(/\n{2,}/)[0].replace(/[#*_`]/g, "").slice(0, 320) || topic.objective,
+    mustRemember: supplement?.mustRemember || (topicCards.length
+      ? [...new Set(topicCards.flatMap((card) => card.points))].slice(0, 6)
+      : topicItems.filter((item) => ["记忆", "理解"].includes(item.learningLayer) && ["normal", "curated"].includes(item.quality)).slice(0, 5).map((item) => item.content.replace(/[#*_`]/g, "").slice(0, 180))),
+    traps: supplement?.traps || (topicCards.length
+      ? topicCards.map((card) => card.trap).filter(Boolean).slice(0, 5)
+      : topicItems.filter((item) => item.type === "comparison" || /易错|注意|区别|不能|不是/.test(item.content)).slice(0, 4).map((item) => item.content.replace(/[#*_`]/g, "").slice(0, 180))),
+    example: supplement?.example || "",
+    itemCount: topicItems.length,
+  }];
+})));
+
+const teachingUnits = Object.fromEntries(knowledgeFramework.flatMap((chapter) => chapter.topics.map((topic) => {
+  const summary = topicSummaries[topic.id];
+  const corePoints = summary.mustRemember.map((text, index) => {
+    const mode = memoryModeFor(text);
+    return { id: `${topic.id}-point-${index + 1}`, mode, label: modeMeta[mode].label, text, why: modeMeta[mode].why, practice: modeMeta[mode].practice };
+  });
+  return [topic.id, {
+    chapterId: chapter.id,
+    topicId: topic.id,
+    title: topic.name,
+    learningGoal: topic.objective,
+    examUse: examUseFor(chapter),
+    concept: summary.definition,
+    corePoints,
+    misconceptions: summary.traps,
+    workedExample: summary.example,
+    retrievalPrompts: [
+      `不用原文，用一句话说明“${topic.name}”解决什么问题。`,
+      `从“${topic.name}”中选出三条核心结论，并说明它们分别属于记忆、理解还是应用。`,
+      `判断并纠正这个说法：${summary.traps[0]}`,
+    ],
+    studySequence: ["先用自己的话解释概念", "只精确记忆标为“需记忆”的事实或公式", "遮住答案完成自测，再用对应题目验证"],
+    evidenceItemIds: dedupedItems.filter((item) => item.topicId === topic.id).map((item) => item.id),
+  }];
+})));
+
 const payload = {
-  schemaVersion: 3,
+  schemaVersion: 4,
   generatedAt: new Date().toISOString(),
   manifest: {
     sourceCount: parsedSources.length + 2,
@@ -401,25 +463,8 @@ const payload = {
   chapters: chapterStats,
   items: dedupedItems,
   learningPlan: { version: 1, startDate: "2026-08-05", examDate: "2026-10-04", totalDays: 60, days: learningDays },
-  topicSummaries: Object.fromEntries(knowledgeFramework.flatMap((chapter) => chapter.topics.map((topic) => {
-    const topicItems = dedupedItems.filter((item) => item.topicId === topic.id);
-    const topicCards = knowledgeCards.filter((card) => classifyKnowledge(`${card.title} ${card.tag} ${card.definition} ${card.points.join(" ")}`, card.chapterId)?.topicId === topic.id);
-    const supplement = teachingSupplements[topic.id];
-    const teachingLead = topicItems.find((item) => item.sources.some((source) => source.sourceKey === "learning_plan") && item.type === "knowledge");
-    return [topic.id, {
-      chapterId: chapter.id,
-      topicId: topic.id,
-      definition: supplement?.definition || topicCards[0]?.definition || teachingLead?.content.split(/\n{2,}/)[0].replace(/[#*_`]/g, "").slice(0, 320) || topic.objective,
-      mustRemember: supplement?.mustRemember || (topicCards.length
-        ? [...new Set(topicCards.flatMap((card) => card.points))].slice(0, 6)
-        : topicItems.filter((item) => ["记忆", "理解"].includes(item.learningLayer) && ["normal", "curated"].includes(item.quality)).slice(0, 5).map((item) => item.content.replace(/[#*_`]/g, "").slice(0, 180))),
-      traps: supplement?.traps || (topicCards.length
-        ? topicCards.map((card) => card.trap).filter(Boolean).slice(0, 5)
-        : topicItems.filter((item) => item.type === "comparison" || /易错|注意|区别|不能|不是/.test(item.content)).slice(0, 4).map((item) => item.content.replace(/[#*_`]/g, "").slice(0, 180))),
-      example: supplement?.example || "",
-      itemCount: topicItems.length,
-    }];
-  }))),
+  topicSummaries,
+  teachingUnits,
   pages,
 };
 

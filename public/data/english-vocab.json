@@ -1,0 +1,626 @@
+[
+  {
+    "id": "en-105",
+    "no": 105,
+    "en": "Use Case",
+    "zh": "用例"
+  },
+  {
+    "id": "en-106",
+    "no": 106,
+    "en": "Active Class",
+    "zh": "主动类"
+  },
+  {
+    "id": "en-107",
+    "no": 107,
+    "en": "Component",
+    "zh": "构件"
+  },
+  {
+    "id": "en-108",
+    "no": 108,
+    "en": "Artifact",
+    "zh": "制品"
+  },
+  {
+    "id": "en-109",
+    "no": 109,
+    "en": "Node",
+    "zh": "结点"
+  },
+  {
+    "id": "en-110",
+    "no": 110,
+    "en": "VR(Virtual Reality)",
+    "zh": "虚拟现实"
+  },
+  {
+    "id": "en-111",
+    "no": 111,
+    "en": "AR(Augmented Reality)",
+    "zh": "增强现实"
+  },
+  {
+    "id": "en-112",
+    "no": 112,
+    "en": "Humanistic Intelligence",
+    "zh": "人文智能"
+  },
+  {
+    "id": "en-113",
+    "no": 113,
+    "en": "SoS(System of System)",
+    "zh": "系统之系统"
+  },
+  {
+    "id": "en-114",
+    "no": 114,
+    "en": "HSM(Hard System Methodology)",
+    "zh": "硬系统方法论"
+  },
+  {
+    "id": "en-115",
+    "no": 115,
+    "en": "Concurrent Engineering",
+    "zh": "并行工程"
+  },
+  {
+    "id": "en-116",
+    "no": 116,
+    "en": "MBSE((Model-Based Systems Engineering)",
+    "zh": "基于模型的系统工程"
+  },
+  {
+    "id": "en-117",
+    "no": 117,
+    "en": "SysML(Systems Modeling Language)",
+    "zh": "系统建模语言"
+  },
+  {
+    "id": "en-118",
+    "no": 118,
+    "en": "benchmark",
+    "zh": "基准测试程序"
+  },
+  {
+    "id": "en-119",
+    "no": 119,
+    "en": "IS(Information System)",
+    "zh": "信息系统"
+  },
+  {
+    "id": "en-120",
+    "no": 120,
+    "en": "TPS/DPS(Transaction/DATA Processing System)",
+    "zh": "业务(数据)处理系统"
+  },
+  {
+    "id": "en-121",
+    "no": 121,
+    "en": "DSS(Decision Support System)",
+    "zh": "决策支持系统"
+  },
+  {
+    "id": "en-122",
+    "no": 122,
+    "en": "ES(Expert System)",
+    "zh": "专家系统"
+  },
+  {
+    "id": "en-123",
+    "no": 123,
+    "en": "OAS(Office Automation System)",
+    "zh": "办公自动化系统"
+  },
+  {
+    "id": "en-124",
+    "no": 124,
+    "en": "CIO(Chief Information Officer)",
+    "zh": "首席信息官"
+  },
+  {
+    "id": "en-125",
+    "no": 125,
+    "en": "TPS(Transaction Processing System)",
+    "zh": "业务处理系统"
+  },
+  {
+    "id": "en-126",
+    "no": 126,
+    "en": "EDP((Electronic Data Processing System)",
+    "zh": "电子数据处理系统"
+  },
+  {
+    "id": "en-127",
+    "no": 127,
+    "en": "OLTP(OnLine Transaction Processing)",
+    "zh": "联机事务处理"
+  },
+  {
+    "id": "en-128",
+    "no": 128,
+    "en": "AI(Artificial Intelligence)",
+    "zh": "人工智能"
+  },
+  {
+    "id": "en-129",
+    "no": 129,
+    "en": "ERP(Enterprise Resource Planning)",
+    "zh": "企业资源规划"
+  },
+  {
+    "id": "en-130",
+    "no": 130,
+    "en": "Extensible",
+    "zh": "延展性"
+  },
+  {
+    "id": "en-131",
+    "no": 131,
+    "en": "Cryptography",
+    "zh": "密码学"
+  },
+  {
+    "id": "en-132",
+    "no": 132,
+    "en": "AES(Advanced Encryption Standard)",
+    "zh": "高级加密标准"
+  },
+  {
+    "id": "en-133",
+    "no": 133,
+    "en": "ACM(Access Control Matrix)",
+    "zh": "访问控制矩阵"
+  },
+  {
+    "id": "en-134",
+    "no": 134,
+    "en": "ACLs(Access Control Lists)",
+    "zh": "访问控制表"
+  },
+  {
+    "id": "en-135",
+    "no": 135,
+    "en": "Authorization Relations",
+    "zh": "授权关系表"
+  },
+  {
+    "id": "en-136",
+    "no": 136,
+    "en": "DoS(Denial of Service)",
+    "zh": "拒绝服务攻击"
+  },
+  {
+    "id": "en-137",
+    "no": 137,
+    "en": "Answer Section",
+    "zh": "应答域"
+  },
+  {
+    "id": "en-138",
+    "no": 138,
+    "en": "People-oriented",
+    "zh": "面向人的"
+  },
+  {
+    "id": "en-139",
+    "no": 139,
+    "en": "Process-oriented",
+    "zh": "面向过程的"
+  },
+  {
+    "id": "en-140",
+    "no": 140,
+    "en": "XP(Extreme Programming)",
+    "zh": "极限编程"
+  },
+  {
+    "id": "en-141",
+    "no": 141,
+    "en": "FDD(Feature Driven Development)",
+    "zh": "特征驱动开发方法"
+  },
+  {
+    "id": "en-142",
+    "no": 142,
+    "en": "RUP(Rational Unified Process)",
+    "zh": "软件统一过程"
+  },
+  {
+    "id": "en-143",
+    "no": 143,
+    "en": "Business Modeling",
+    "zh": "业务建模"
+  },
+  {
+    "id": "en-144",
+    "no": 144,
+    "en": "CMM(Capability Maturity Model for Software)",
+    "zh": "软件能力成熟度模型"
+  },
+  {
+    "id": "en-145",
+    "no": 145,
+    "en": "DFD(Data Flow Diagram)",
+    "zh": "数据流图"
+  },
+  {
+    "id": "en-146",
+    "no": 146,
+    "en": "Data Dictionary",
+    "zh": "数据字典"
+  },
+  {
+    "id": "en-147",
+    "no": 147,
+    "en": "SD(Structured Design)",
+    "zh": "结构化设计"
+  },
+  {
+    "id": "en-148",
+    "no": 148,
+    "en": "SC(Structure Chart)",
+    "zh": "系统结构图"
+  },
+  {
+    "id": "en-149",
+    "no": 149,
+    "en": "OOD(Object-Oriented Design)",
+    "zh": "面向对象设计方法"
+  },
+  {
+    "id": "en-150",
+    "no": 150,
+    "en": "OOP(Object Oriented Programming)",
+    "zh": "面向对象程序设计"
+  },
+  {
+    "id": "en-151",
+    "no": 151,
+    "en": "ST((Static Testing)",
+    "zh": "静态测试"
+  },
+  {
+    "id": "en-152",
+    "no": 152,
+    "en": "DT(Dynamic Testing）",
+    "zh": "动态测试"
+  },
+  {
+    "id": "en-153",
+    "no": 153,
+    "en": "MT(Manual Testing)",
+    "zh": "人工测试"
+  },
+  {
+    "id": "en-154",
+    "no": 154,
+    "en": "AT(Automatic Testing)",
+    "zh": "自动化测试"
+  },
+  {
+    "id": "en-155",
+    "no": 155,
+    "en": "CSE(Cleanroom Software Engineering)",
+    "zh": "净室软件工程"
+  },
+  {
+    "id": "en-156",
+    "no": 156,
+    "en": "CBSE(Component-Based Software Engineering)",
+    "zh": "基于构件的软件工程"
+  },
+  {
+    "id": "en-157",
+    "no": 157,
+    "en": "WBS(Work Breakdown Structure)",
+    "zh": "工作分解结构"
+  },
+  {
+    "id": "en-158",
+    "no": 158,
+    "en": "SCM(Software Configuration Management)",
+    "zh": "软件配置管理"
+  },
+  {
+    "id": "en-159",
+    "no": 159,
+    "en": "Version Control",
+    "zh": "版本控制"
+  },
+  {
+    "id": "en-160",
+    "no": 160,
+    "en": "SQA(Software Quality Assurance)",
+    "zh": "软件质量保证"
+  },
+  {
+    "id": "en-161",
+    "no": 161,
+    "en": "Data Redundancy",
+    "zh": "数据冗余"
+  },
+  {
+    "id": "en-162",
+    "no": 162,
+    "en": "Union",
+    "zh": "并"
+  },
+  {
+    "id": "en-163",
+    "no": 163,
+    "en": "Difference",
+    "zh": "差"
+  },
+  {
+    "id": "en-164",
+    "no": 164,
+    "en": "Projection",
+    "zh": "投影"
+  },
+  {
+    "id": "en-165",
+    "no": 165,
+    "en": "Intersection",
+    "zh": "交"
+  },
+  {
+    "id": "en-166",
+    "no": 166,
+    "en": "SA(Structured Analysis)",
+    "zh": "结构化分析"
+  },
+  {
+    "id": "en-167",
+    "no": 167,
+    "en": "DAO(Database Access Object)",
+    "zh": "数据库访问对象"
+  },
+  {
+    "id": "en-168",
+    "no": 168,
+    "en": "RDO(Remote Database Object)",
+    "zh": "远程数据库对象"
+  },
+  {
+    "id": "en-169",
+    "no": 169,
+    "en": "ABSD(Architecture-Based Software Design",
+    "zh": "基于体系结构的软件设计"
+  },
+  {
+    "id": "en-170",
+    "no": 170,
+    "en": "Repository",
+    "zh": "仓库"
+  },
+  {
+    "id": "en-171",
+    "no": 171,
+    "en": "Component Library",
+    "zh": "构件库"
+  },
+  {
+    "id": "en-172",
+    "no": 172,
+    "en": "Measurement",
+    "zh": "响应度量"
+  },
+  {
+    "id": "en-173",
+    "no": 173,
+    "en": "Stakeholders",
+    "zh": "风险承担"
+  },
+  {
+    "id": "en-174",
+    "no": 174,
+    "en": "CBAM((the Cost Benefit Analysis Method)",
+    "zh": "成本效益分析法"
+  },
+  {
+    "id": "en-175",
+    "no": 175,
+    "en": "ROI(Return On Investment)",
+    "zh": "投资回报"
+  },
+  {
+    "id": "en-176",
+    "no": 176,
+    "en": "AHP((Analytical Hierarchy Process)",
+    "zh": "层次分析法"
+  },
+  {
+    "id": "en-177",
+    "no": 177,
+    "en": "Conceptual Integrity",
+    "zh": "集成性"
+  },
+  {
+    "id": "en-178",
+    "no": 178,
+    "en": "Failure Intensity",
+    "zh": "失效强度"
+  },
+  {
+    "id": "en-179",
+    "no": 179,
+    "en": "MTTR(Mean Time To Restoration)",
+    "zh": "平均恢复前时间"
+  },
+  {
+    "id": "en-180",
+    "no": 180,
+    "en": "EDA(Exploratory Data Analysis)",
+    "zh": "试探性数据分析技术"
+  },
+  {
+    "id": "en-181",
+    "no": 181,
+    "en": "Orthogonal Software Architecture",
+    "zh": "正交软件架构"
+  },
+  {
+    "id": "en-182",
+    "no": 182,
+    "en": "DSA(Dynamic Software Architecture)",
+    "zh": "动态软件架构"
+  },
+  {
+    "id": "en-183",
+    "no": 183,
+    "en": "ECC(Evolution Cost Control)",
+    "zh": "演化成本控制"
+  },
+  {
+    "id": "en-184",
+    "no": 184,
+    "en": "AIG（the Average Incremental Growth）",
+    "zh": "对称稳定增长"
+  },
+  {
+    "id": "en-185",
+    "no": 185,
+    "en": "Optimization of Whole Structure",
+    "zh": "系统总体结构优化"
+  },
+  {
+    "id": "en-186",
+    "no": 186,
+    "en": "IWR(Invariant Work Rate)",
+    "zh": "平滑演化"
+  },
+  {
+    "id": "en-187",
+    "no": 187,
+    "en": "CPS(Cyber-Physical Systems)",
+    "zh": "信息物理系统"
+  },
+  {
+    "id": "en-188",
+    "no": 188,
+    "en": "NLP(Natural Language Processing)",
+    "zh": "自然语言处理"
+  },
+  {
+    "id": "en-189",
+    "no": 189,
+    "en": "Computer Vision",
+    "zh": "计算机视觉"
+  },
+  {
+    "id": "en-190",
+    "no": 190,
+    "en": "Knowledge Graph",
+    "zh": "知识图谱"
+  },
+  {
+    "id": "en-191",
+    "no": 191,
+    "en": "HCI(Human-Computer Interaction)",
+    "zh": "人机交互"
+  },
+  {
+    "id": "en-192",
+    "no": 192,
+    "en": "ML(Machine Learning)",
+    "zh": "机器学习"
+  },
+  {
+    "id": "en-193",
+    "no": 193,
+    "en": "Digital Twin",
+    "zh": "数字孪生体"
+  },
+  {
+    "id": "en-194",
+    "no": 194,
+    "en": "Cloud Computing",
+    "zh": "云计算"
+  },
+  {
+    "id": "en-195",
+    "no": 195,
+    "en": "Software as a Service",
+    "zh": "软件即服务"
+  },
+  {
+    "id": "en-196",
+    "no": 196,
+    "en": "PaaS(Platform as a Service)",
+    "zh": "平台即服务"
+  },
+  {
+    "id": "en-197",
+    "no": 197,
+    "en": "IaaS(Infrastructure as a Service)",
+    "zh": "基础设施即服务"
+  },
+  {
+    "id": "en-198",
+    "no": 198,
+    "en": "ISA(Information System Architecture)",
+    "zh": "信息系统架构"
+  },
+  {
+    "id": "en-199",
+    "no": 199,
+    "en": "Standalone",
+    "zh": "单机应用模式"
+  },
+  {
+    "id": "en-200",
+    "no": 200,
+    "en": "EII(Enterprises Information Infrastructure)",
+    "zh": "企业信息基础设施"
+  },
+  {
+    "id": "en-201",
+    "no": 201,
+    "en": "ADM(Architecture Development Method)",
+    "zh": "架构开发方法"
+  },
+  {
+    "id": "en-202",
+    "no": 202,
+    "en": "Cloud Native",
+    "zh": "云原生"
+  },
+  {
+    "id": "en-203",
+    "no": 203,
+    "en": "EDA(Event Driven Architecture)",
+    "zh": "事件驱动架构"
+  },
+  {
+    "id": "en-204",
+    "no": 204,
+    "en": "SOAP(Simple Object Access Protocal)",
+    "zh": "简单对象访问协议"
+  },
+  {
+    "id": "en-205",
+    "no": 205,
+    "en": "Allows Ad Hoc Queries",
+    "zh": "即席查询能力"
+  },
+  {
+    "id": "en-206",
+    "no": 206,
+    "en": "Minimal Maintenance",
+    "zh": "最少维护能力"
+  },
+  {
+    "id": "en-207",
+    "no": 207,
+    "en": "Event Sourcing",
+    "zh": "事件溯源"
+  },
+  {
+    "id": "en-208",
+    "no": 208,
+    "en": "Software System Modeling",
+    "zh": "软件系统建模"
+  }
+]

@@ -3,6 +3,7 @@ import { classifyKnowledge, knowledgeFramework } from "../app/knowledge-framewor
 
 const bankPath = new URL("../public/practice/data/bank.json", import.meta.url);
 const reportPath = new URL("../public/practice/data/quality-report.json", import.meta.url);
+const may2026Path = new URL("../public/practice/data/2026-may-real-choices.json", import.meta.url);
 
 const repairedStems = new Map([
   ["mock-2026年5月-模拟卷4-030", "某大型企业 ERP 系统采用表示层、业务逻辑层、数据访问层三层分离的架构。这种架构最主要的优点是（）。"],
@@ -23,6 +24,10 @@ const hasEmbeddedTable = (stem = "") => /(?:^|\n)\s*\|[^\n]+\|/.test(stem);
 const needsMissingVisual = (question) => missingVisualPattern.test(question.stem || "") && !hasEmbeddedTable(question.stem);
 
 const raw = JSON.parse(await readFile(bankPath, "utf8"));
+const may2026 = JSON.parse(await readFile(may2026Path, "utf8"));
+if (may2026.extractedRealQuestionCount !== 70 || may2026.questions?.length !== 70) {
+  throw new Error("2026 年 5 月真题 JSON 应包含第 1—70 题");
+}
 const moduleChapter = {
   architecture: 3, software_engineering: 2, computer_foundation: 7, database: 9,
   network: 10, security: 4, project_management: 6, legal_ip: 12,
@@ -42,7 +47,7 @@ const attachFramework = (question) => {
   };
 };
 const previousExcluded = (raw.excludedChoices || []).map(({ qualityIssue: _qualityIssue, ...question }) => question);
-const allChoices = [...raw.choices, ...previousExcluded];
+const allChoices = [...raw.choices, ...previousExcluded, ...may2026.questions];
 const uniqueChoices = [...new Map(allChoices.map((question) => [question.id, question])).values()];
 
 for (const question of uniqueChoices) {
@@ -70,6 +75,16 @@ raw.manifest.counts.choice_real = realChoices.length;
 raw.manifest.counts.choice_mock = mockChoices.length;
 raw.manifest.choice_real_by_term = countBy(realChoices, "term");
 raw.manifest.module_counts = countBy(raw.choices, "module");
+raw.manifest.scope.real_terms = [...new Set([...raw.manifest.scope.real_terms, may2026.term])];
+raw.manifest.supplemental_sources = [
+  ...(raw.manifest.supplemental_sources || []).filter((item) => item.name !== may2026.sourceFile),
+  {
+    name: may2026.sourceFile,
+    scope: "2026 年上半年系统架构设计师综合知识第 1—70 题",
+    choices: may2026.questions.length,
+    note: may2026.note,
+  },
+];
 raw.manifest.quality = {
   cleanedAt: raw.manifest.quality?.cleanedAt || new Date().toISOString(),
   originalChoiceCount: uniqueChoices.length,
@@ -93,5 +108,11 @@ const report = {
 };
 
 await writeFile(bankPath, JSON.stringify(raw), "utf8");
+await writeFile(new URL("../public/practice/data/bank-index.json", import.meta.url), JSON.stringify({
+  counts: raw.manifest.counts,
+  choices: raw.choices.map(({ id, chapterId, topicId }) => ({ id, chapterId, topicId })),
+  cases: raw.cases.map(({ id, chapterId, topicId }) => ({ id, chapterId, topicId })),
+  essays: raw.essays.map(({ id, chapterId, topicId }) => ({ id, chapterId, topicId })),
+}), "utf8");
 await writeFile(reportPath, `${JSON.stringify(report, null, 2)}\n`, "utf8");
 console.log(`Practice bank cleaned: ${raw.choices.length} active, ${excludedChoices.length} missing-visual questions excluded, ${report.repairedQuestionIds.length} repaired.`);

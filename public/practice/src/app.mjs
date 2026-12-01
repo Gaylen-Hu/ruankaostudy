@@ -18,12 +18,19 @@ import {
 } from "./core.mjs";
 import {
   addAttempt,
+  completeExamSession,
   clearProgressData,
   exportProgress,
   getBookmarks,
   getAttempts,
+  getDrafts,
+  getPracticeSession,
+  getUncertainQuestions,
   importProgress,
+  saveDraft,
+  savePracticeSession,
   toggleBookmark,
+  toggleUncertainQuestion,
 } from "./db.mjs";
 
 const state = {
@@ -43,9 +50,19 @@ const state = {
   currentView: "practice",
   filters: { ...emptyFilters },
   pendingProgress: null,
+  limit: 0,
+  session: null,
+  drafts: new Map(),
+  uncertain: [],
+  draftQueue: Promise.resolve(),
+  confirmSelection: false,
+  examAnswers: {},
+  sessionQueue: Promise.resolve(),
+  finishingSession: false,
 };
 
 const $ = (id) => document.getElementById(id);
+let noticeTimer = null;
 const viewTitles = {
   practice: "选择题训练",
   wrong: "错题复习",
@@ -58,43 +75,82 @@ const viewTitles = {
 async function init() {
   try {
     const response = await fetch("./data/bank.json");
+    if (!response.ok) throw new Error(`题库文件返回 ${response.status}`);
     state.bank = await response.json();
+    try { state.confirmSelection = localStorage.getItem("ruankao-confirm-selection") === "true"; } catch {}
+    $("confirmSelection").checked = state.confirmSelection;
     state.attempts = await getAttempts();
     state.bookmarks = await getBookmarks();
+    state.drafts = new Map((await getDrafts()).map((item) => [`${item.draftKind}:${item.targetId}`, item]));
+    state.uncertain = await getUncertainQuestions();
     const params = new URLSearchParams(window.location.search);
     const requestedMode = params.get("mode");
-    if (["special", "continue", "review"].includes(requestedMode)) state.mode = requestedMode;
+    if (["special", "continue", "review", "wrong", "favorite", "exam"].includes(requestedMode)) state.mode = requestedMode;
     state.filters.chapter = params.get("chapter") || "all";
     state.filters.topic = params.get("topic") || "all";
+    state.limit = Math.max(0, Math.min(75, Number(params.get("limit") || 0)));
+    if (state.limit && state.mode === "special") state.filters.status = "unanswered";
     initFilters();
+    syncFilterControls();
     applyFilters();
+    const savedSession = await getPracticeSession();
+    if (savedSession?.status === "active" && (!params.has("mode") || (savedSession.mode === state.mode && String(savedSession.chapter || "all") === state.filters.chapter && String(savedSession.topic || "all") === state.filters.topic))) {
+      const byId = new Map(state.bank.choices.map((item) => [item.id, item]));
+      const restored = savedSession.questionIds.map((id) => byId.get(id)).filter(Boolean);
+      if (restored.length) {
+        state.filteredQuestions = restored;
+        state.currentIndex = Math.min(Number(savedSession.currentIndex || 0), restored.length - 1);
+        state.selectedAnswer = savedSession.selectedAnswer || "";
+        state.submitted = Boolean(savedSession.submitted);
+        state.queuePage = Math.floor(state.currentIndex / state.queuePageSize);
+        state.session = savedSession;
+        state.limit = savedSession.limit || 0;
+        state.examAnswers = savedSession.examAnswers || {};
+      }
+    }
+    const requestedView = params.get("view");
+    if (!state.session && (!requestedView || requestedView === "practice")) await startSession();
     bindEvents();
     renderAll();
-    const requestedView = params.get("view");
     if (requestedView && viewTitles[requestedView]) switchView(requestedView);
   } catch (error) {
-    showNotice(`初始化失败：${error.message}`, "error");
+    const notice = $("notice");
+    notice.className = "notice error";
+    notice.textContent = `题库加载失败：${error.message} `;
+    const retry = document.createElement("button");
+    retry.type = "button"; retry.textContent = "重试加载";
+    retry.addEventListener("click", () => window.location.reload());
+    notice.append(retry);
+    notice.hidden = false;
   }
 }
 
 function bindEvents() {
-  document.querySelectorAll(".nav-button").forEach((button) => {
-    button.addEventListener("click", () => switchView(button.dataset.view));
+  document.querySelectorAll(".nav-button[data-view]").forEach((button) => {
+    button.addEventListener("click", () => {
+      if (button.id === "practiceNav" && state.mode === "exam") runMode("continue");
+      else switchView(button.dataset.view);
+    });
   });
+  $("examNav").addEventListener("click", () => runMode("exam"));
   document.querySelectorAll(".type-button").forEach((button) => {
     button.addEventListener("click", () => switchView(button.dataset.typeView));
   });
   $("applyFilters").addEventListener("click", () => {
+    if (state.finishingSession) return;
     readFilters();
     applyFilters();
+    startSession().catch((error) => showNotice(`会话保存失败：${error.message}`, "error"));
     renderPractice();
   });
   $("dailyCount").addEventListener("change", () => {
+    if (state.finishingSession) return;
     readFilters();
     if (state.mode === "review") {
       applyFilters();
-      renderPractice();
       renderOverview();
+      startSession().catch((error) => showNotice(`会话保存失败：${error.message}`, "error"));
+      renderPractice();
     }
   });
   document.querySelectorAll(".mode-button").forEach((button) => {
@@ -102,13 +158,20 @@ function bindEvents() {
   });
   $("keywordFilter").addEventListener("keydown", (event) => {
     if (event.key === "Enter") {
+      if (state.finishingSession) return;
       readFilters();
       applyFilters();
+      startSession().catch((error) => showNotice(`会话保存失败：${error.message}`, "error"));
       renderPractice();
     }
   });
   $("prevQuestion").addEventListener("click", prevQuestion);
   $("nextQuestion").addEventListener("click", nextQuestion);
+  $("confirmSelection").addEventListener("change", (event) => { state.confirmSelection = event.target.checked; try { localStorage.setItem("ruankao-confirm-selection", String(state.confirmSelection)); } catch {} renderPractice(); });
+  $("submitSelected").addEventListener("click", () => submitCurrentAnswer(state.selectedAnswer));
+  $("finishExam").addEventListener("click", finishSession);
+  $("reportBack").addEventListener("click", () => { $("practiceReport").hidden = true; $("practiceLayout").hidden = false; renderPractice(); });
+  $("reportHome").addEventListener("click", () => { window.location.href = "/?view=today"; });
   $("toggleFavorite").addEventListener("click", toggleCurrentFavorite);
   $("queuePrevPage").addEventListener("click", () => changeQueuePage(-1));
   $("queueNextPage").addEventListener("click", () => changeQueuePage(1));
@@ -120,6 +183,17 @@ function bindEvents() {
   $("applyProgressImport").addEventListener("click", applyPendingProgress);
   $("importProgress").addEventListener("change", importProgressFile);
   $("clearProgress").addEventListener("click", clearProgress);
+  for (const viewId of ["caseList", "essayList"]) {
+    $(viewId).addEventListener("input", (event) => {
+      const field = event.target.closest(".answer-draft");
+      if (!field) return;
+      const key = `${field.dataset.kind}:${field.dataset.id}`;
+      const content = field.value;
+      const label = (field.closest(".case-answer") || field.closest(".item-card")).querySelector(".draft-status");
+      label.textContent = "正在保存…";
+      state.draftQueue = state.draftQueue.catch(() => {}).then(() => saveDraft(field.dataset.kind, field.dataset.id, content)).then((record) => { state.drafts.set(key, record); if (field.value === record.content) label.textContent = "已保存"; }).catch((error) => { label.textContent = `保存失败：${error.message}`; });
+    });
+  }
 }
 
 function initFilters() {
@@ -150,15 +224,20 @@ function readFilters() {
 }
 
 function applyFilters() {
+  $("practiceReport").hidden = true;
+  $("practiceLayout").hidden = false;
   state.filteredQuestions = buildPracticeSet(state.bank.choices, state.attempts, {
     mode: state.mode,
     filters: state.filters,
     dailyCount: state.dailyCount,
     bookmarkedIds: state.bookmarks.map((item) => item.questionId),
+    uncertainIds: state.uncertain.map((item) => item.targetId),
   });
+  if (state.limit) state.filteredQuestions = state.filteredQuestions.slice(0, state.limit);
   state.currentIndex = 0;
   state.selectedAnswer = "";
   state.submitted = false;
+  state.examAnswers = {};
   state.retryQuestionId = "";
   state.queuePage = 0;
   state.questionStartedAt = Date.now();
@@ -194,11 +273,33 @@ function renderOverview() {
   $("sourceDetail").textContent = `真题 ${realCount} 道：${realRange}；模拟 ${mockCount} 道：${mockTerms.length} 套。${excludedVisualCount ? `已自动过滤 ${excludedVisualCount} 道缺少配图、无法独立作答的题。` : ""}每题下方显示年份、题号、模块和来源文件。`;
 }
 
+async function startSession() {
+  state.session = {
+    status: "active", mode: state.mode,
+    chapter: state.filters.chapter, topic: state.filters.topic, limit: state.limit,
+    questionIds: state.filteredQuestions.map((item) => item.id),
+    currentIndex: state.currentIndex, selectedAnswer: state.selectedAnswer,
+    submitted: state.submitted, examAnswers: state.examAnswers, startedAt: new Date().toISOString(),
+  };
+  const snapshot = state.session;
+  state.sessionQueue = state.sessionQueue.catch(() => {}).then(() => savePracticeSession(snapshot));
+  await state.sessionQueue;
+}
+
+function persistSession() {
+  if (!state.session || state.session.status !== "active") return;
+  state.session = { ...state.session, currentIndex: state.currentIndex, selectedAnswer: state.selectedAnswer, submitted: state.submitted, examAnswers: state.examAnswers };
+  const snapshot = state.session;
+  state.sessionQueue = state.sessionQueue.catch(() => {}).then(() => savePracticeSession(snapshot));
+  state.sessionQueue.catch((error) => showNotice(`会话保存失败：${error.message}`, "error"));
+}
+
 function renderModeCounts() {
   const memory = summarizeMemory(state.bank.choices, state.attempts);
   const terms = uniqueSorted(state.bank.choices.filter((item) => item.sourceType === "real"), "term");
   $("continueModeCount").textContent = `${memory.new} 未做`;
-  $("reviewModeCount").textContent = `${memory.due} 到期`;
+  const activeIds = new Set(state.bank.choices.map((item) => item.id));
+  $("reviewModeCount").textContent = `${memory.due} 到期 · ${state.uncertain.filter((item) => activeIds.has(item.targetId)).length} 不确定`;
   $("specialModeCount").textContent = `${uniqueSorted(state.bank.choices, "module").length} 模块`;
   $("examModeCount").textContent = `${terms.length} 套`;
   $("wrongModeCount").textContent = `${memory.wrong} 错题`;
@@ -227,6 +328,7 @@ function renderChapterBoard() {
 function renderPractice() {
   syncModeButtons();
   syncChapterButtons();
+  $("confirmSelection").closest(".answer-confirm-toggle").hidden = state.mode === "exam" && state.session?.status === "active";
   $("queueSummary").textContent = `${state.filteredQuestions.length} 道题`;
   $("modeLabel").textContent = modeLabel(state.mode);
   renderQueue();
@@ -239,23 +341,32 @@ function renderPractice() {
     $("questionProgress").textContent = "0/0";
     $("toggleFavorite").textContent = "收藏本题";
     $("toggleFavorite").classList.remove("marked");
+    $("submitSelected").hidden = true;
+    $("finishExam").hidden = true;
     $("answerResult").hidden = true;
     $("sourceBox").innerHTML = "";
     return;
   }
   const display = formatQuestionForDisplay(question);
-  const memory = memoryCardsByQuestion(state.bank.choices, state.attempts).get(question.id);
+  const examActive = state.mode === "exam" && state.session?.status === "active";
+  if (state.currentView === "practice") $("viewTitle").textContent = examActive ? "模拟考试" : "选择题训练";
+  const memory = examActive ? null : memoryCardsByQuestion(state.bank.choices, state.attempts).get(question.id);
   const bookmarked = isBookmarked(question.id);
-  const latestAttempt = shouldAnswerFresh(question) ? null : latestAttemptByQuestion(state.attempts).get(question.id);
-  const answerForDisplay = state.submitted ? state.selectedAnswer : latestAttempt?.answer || "";
-  const shouldReveal = state.submitted || Boolean(latestAttempt);
+  const latestAttempt = examActive || shouldAnswerFresh(question) ? null : latestAttemptByQuestion(state.attempts).get(question.id);
+  const answerForDisplay = examActive ? state.examAnswers[question.id] || "" : state.submitted ? state.selectedAnswer : latestAttempt?.answer || state.selectedAnswer || "";
+  const shouldReveal = !examActive && (state.submitted || Boolean(latestAttempt));
   const gradedForDisplay = shouldReveal ? gradeAnswer(question, answerForDisplay) : null;
   $("questionProgress").textContent = `${state.currentIndex + 1}/${state.filteredQuestions.length}`;
+  $("nextQuestion").textContent = state.currentIndex === state.filteredQuestions.length - 1 ? "结束并查看总结" : "下一题";
+  $("submitSelected").hidden = examActive || !state.confirmSelection || shouldReveal;
+  $("submitSelected").disabled = !state.selectedAnswer;
+  $("finishExam").hidden = !examActive;
   $("questionMeta").innerHTML = `
     <span>${escapeHtml(questionSourceLabel(question))}</span>
     <span>${escapeHtml(moduleLabel(question.module))}</span>
     ${memory ? `<span class="memory-chip memory-${memory.state}">${escapeHtml(memory.label)}</span>` : ""}
     ${bookmarked ? `<span class="bookmark-chip">已收藏</span>` : ""}
+    ${examActive ? `<span class="exam-mode-chip">模拟考试 · 交卷后统一判分和显示解析</span>` : ""}
     ${display.analysisKind !== "available" ? `<span class="meta-warn">${display.analysisKind === "source-only" ? "PDF抽取题" : "解析待补"}</span>` : ""}
   `;
   $("questionStem").innerHTML = renderRichText(display.stem);
@@ -269,8 +380,11 @@ function renderPractice() {
   }).join("");
   document.querySelectorAll(".option").forEach((button) => {
     button.addEventListener("click", () => {
+      if (state.finishingSession) return;
       if (shouldReveal) return;
-      submitCurrentAnswer(button.dataset.answer);
+      if (examActive) { state.examAnswers = { ...state.examAnswers, [question.id]: button.dataset.answer }; persistSession(); renderPractice(); }
+      else if (state.confirmSelection) { state.selectedAnswer = button.dataset.answer; persistSession(); renderPractice(); }
+      else submitCurrentAnswer(button.dataset.answer);
     });
   });
   if (gradedForDisplay) {
@@ -284,15 +398,16 @@ function renderPractice() {
   $("sourceBox").innerHTML = `
     <div><b>来源</b><span>${escapeHtml(questionSourceLabel(question))}</span></div>
     <div><b>模块</b><span>${moduleLabel(question.module)}${question.knowledge ? ` · ${escapeHtml(question.knowledge)}` : ""}</span></div>
-    <div><b>记忆</b><span>${memorySummary(memory)}</span></div>
+    ${examActive ? "" : `<div><b>记忆</b><span>${memorySummary(memory)}</span></div>`}
     <div><b>标记</b><span>${bookmarked ? "已加入收藏题，可在收藏题模式重刷" : "未收藏，可手动标记重点题"}</span></div>
     <div><b>原始文件</b><span>${escapeHtml(question.sourceFile || "")}</span></div>
   `;
 }
 
 function renderQueue() {
-  const latest = latestAttemptByQuestion(state.attempts);
-  const queueAttempts = state.filteredQuestions.map((question) => latest.get(question.id)).filter(Boolean);
+  const examActive = state.mode === "exam" && state.session?.status === "active";
+  const latest = examActive ? new Map() : latestAttemptByQuestion(state.attempts);
+  const queueAttempts = examActive ? state.filteredQuestions.filter((question) => state.examAnswers[question.id]) : state.filteredQuestions.map((question) => latest.get(question.id)).filter(Boolean);
   const correct = queueAttempts.filter((attempt) => attempt.correct).length;
   const wrong = queueAttempts.filter((attempt) => attempt.correct === false).length;
   const unanswered = Math.max(0, state.filteredQuestions.length - queueAttempts.length);
@@ -304,7 +419,7 @@ function renderQueue() {
   $("queuePageLabel").textContent = state.filteredQuestions.length ? `${start + 1}-${end} / ${state.filteredQuestions.length}` : "0 / 0";
   $("queuePrevPage").disabled = state.queuePage === 0;
   $("queueNextPage").disabled = state.queuePage >= pageCount - 1;
-  $("queueLegend").innerHTML = `
+  $("queueLegend").innerHTML = examActive ? `<span><i class="legend-current"></i>当前</span><span>已答 ${queueAttempts.length}</span><span>未答 ${unanswered}</span>` : `
     <span><i class="legend-current"></i>当前</span>
     <span><i class="legend-ok"></i>正确 ${correct}</span>
     <span><i class="legend-bad"></i>错误 ${wrong}</span>
@@ -313,25 +428,28 @@ function renderQueue() {
   $("questionQueue").innerHTML = state.filteredQuestions.slice(start, end).map((question, pageIndex) => {
     const index = start + pageIndex;
     const attempt = latest.get(question.id);
-    const status = attempt ? (attempt.correct ? "ok" : "bad") : "";
+    const status = examActive ? (state.examAnswers[question.id] ? "answered" : "") : attempt ? (attempt.correct ? "ok" : "bad") : "";
     const active = index === state.currentIndex ? " active" : "";
-    const title = attempt ? `${index + 1}：${attempt.correct ? "正确" : "错误"}` : `${index + 1}：未答`;
+    const title = examActive ? `${index + 1}：${state.examAnswers[question.id] ? "已答" : "未答"}` : attempt ? `${index + 1}：${attempt.correct ? "正确" : "错误"}` : `${index + 1}：未答`;
     return `<button class="queue-item ${status}${active}" data-index="${index}" title="${escapeHtml(title)}" type="button">${index + 1}</button>`;
   }).join("");
   document.querySelectorAll(".queue-item").forEach((button) => {
     button.addEventListener("click", () => {
+      if (state.finishingSession) return;
       state.currentIndex = Number(button.dataset.index);
       state.selectedAnswer = "";
       state.submitted = false;
       state.retryQuestionId = "";
       state.queuePage = Math.floor(state.currentIndex / state.queuePageSize);
       state.questionStartedAt = Date.now();
+      persistSession();
       renderPractice();
     });
   });
 }
 
 async function submitCurrentAnswer(answer) {
+  if (state.finishingSession) return;
   const question = currentQuestion();
   state.selectedAnswer = answer;
   if (!question || !state.selectedAnswer) {
@@ -353,16 +471,26 @@ async function submitCurrentAnswer(answer) {
     durationMs: Date.now() - state.questionStartedAt,
     answeredAt: new Date().toISOString(),
   };
-  await addAttempt(attempt);
-  state.attempts = await getAttempts();
-  state.submitted = true;
-  state.retryQuestionId = "";
-  renderPractice();
-  renderStats();
-  renderWrong();
-  renderModeCounts();
-  renderChapterBoard();
-  $("attemptCount").textContent = `${state.attempts.length}`;
+  try { await addAttempt(attempt); }
+  catch (error) { showNotice(`作答保存失败：${error.message}。请重试。`, "error"); return; }
+  try {
+    state.attempts = await getAttempts();
+    state.submitted = true;
+    state.retryQuestionId = "";
+    persistSession();
+    if (state.mode === "review" && graded.correct && state.uncertain.some((item) => item.targetId === question.id)) {
+      await toggleUncertainQuestion(question.id);
+      state.uncertain = await getUncertainQuestions();
+    }
+    renderPractice();
+    renderStats();
+    renderWrong();
+    renderModeCounts();
+    renderChapterBoard();
+    $("attemptCount").textContent = `${state.attempts.length}`;
+  } catch (error) {
+    showNotice(`作答已保存，但页面更新失败：${error.message}。刷新后可查看记录。`, "error");
+  }
 }
 
 function renderAnswerResult(question, graded, options = {}) {
@@ -372,12 +500,19 @@ function renderAnswerResult(question, graded, options = {}) {
   result.innerHTML = `
     <div class="answer-title">
       <h4>${options.review ? "上次作答" : graded.correct ? "回答正确" : "回答错误"}</h4>
-      <span>你的答案 ${escapeHtml(graded.answer)} · 正确答案 ${escapeHtml(graded.correctAnswer)}</span>
+      <span>你的答案 ${escapeHtml(graded.answer || "未答")} · 正确答案 ${escapeHtml(graded.correctAnswer)}</span>
     </div>
     <div class="analysis-body ${question.analysisKind !== "available" ? "analysis-muted" : ""}">${renderRichText(question.analysis || "暂无解析")}</div>
     ${question.topicId ? `<a class="topic-back-link" href="/?view=framework&chapter=${encodeURIComponent(question.chapterId || "")}&topic=${encodeURIComponent(question.topicId)}">返回对应知识主题 →</a>` : ""}
     ${options.review ? `<button class="retry-answer" type="button">再次作答</button>` : ""}
+    ${graded.correct ? `<button class="mark-uncertain" type="button">${state.uncertain.some((item) => item.targetId === question.id) ? "取消不确定标记" : "猜对了，加入复习"}</button>` : ""}
   `;
+  result.querySelector(".mark-uncertain")?.addEventListener("click", async () => {
+    await toggleUncertainQuestion(question.id);
+    state.uncertain = await getUncertainQuestions();
+    renderAnswerResult(question, graded, options);
+    renderModeCounts();
+  });
   result.querySelector(".retry-answer")?.addEventListener("click", () => {
     const question = currentQuestion();
     state.retryQuestionId = question?.id || "";
@@ -389,25 +524,85 @@ function renderAnswerResult(question, graded, options = {}) {
 }
 
 function prevQuestion() {
+  if (state.finishingSession) return;
   if (!state.filteredQuestions.length) return;
-  state.currentIndex = (state.currentIndex - 1 + state.filteredQuestions.length) % state.filteredQuestions.length;
+  state.currentIndex = Math.max(0, state.currentIndex - 1);
   state.selectedAnswer = "";
   state.submitted = false;
   state.retryQuestionId = "";
   state.queuePage = Math.floor(state.currentIndex / state.queuePageSize);
   state.questionStartedAt = Date.now();
+  persistSession();
   renderPractice();
 }
 
 function nextQuestion() {
+  if (state.finishingSession) return;
   if (!state.filteredQuestions.length) return;
-  state.currentIndex = (state.currentIndex + 1) % state.filteredQuestions.length;
+  if (state.currentIndex >= state.filteredQuestions.length - 1) { finishSession(); return; }
+  state.currentIndex += 1;
   state.selectedAnswer = "";
   state.submitted = false;
   state.retryQuestionId = "";
   state.queuePage = Math.floor(state.currentIndex / state.queuePageSize);
   state.questionStartedAt = Date.now();
+  persistSession();
   renderPractice();
+}
+
+async function finishSession() {
+  if (state.finishingSession) return;
+  const examSession = state.mode === "exam" && state.session?.mode === "exam";
+  const examActive = examSession && state.session?.status === "active";
+  const unanswered = examSession ? state.filteredQuestions.filter((question) => !state.examAnswers[question.id]).length : 0;
+  if (examActive && unanswered && !confirm(`还有 ${unanswered} 道题未作答。交卷后未答题将计为错误，确定交卷吗？`)) return;
+  state.finishingSession = true;
+  $("nextQuestion").disabled = true;
+  try {
+    await state.sessionQueue;
+    const ids = new Set(state.session?.questionIds || state.filteredQuestions.map((item) => item.id));
+    const startedAt = state.session?.startedAt || new Date().toISOString();
+    if (examActive) {
+      const answeredAt = new Date().toISOString();
+      const records = state.filteredQuestions.map((question) => {
+        const graded = gradeAnswer(question, state.examAnswers[question.id] || "");
+        return {
+          questionId: question.id, sourceType: question.sourceType, term: question.term,
+          module: question.module, chapterId: question.chapterId || null,
+          topicId: question.topicId || null, knowledge: question.knowledge || "",
+          answer: graded.answer, correctAnswer: graded.correctAnswer, correct: graded.correct,
+          durationMs: 0, answeredAt,
+        };
+      });
+      const completedSession = { ...state.session, status: "completed", completedAt: answeredAt };
+      await completeExamSession(records, completedSession);
+      state.session = completedSession;
+      state.attempts = await getAttempts();
+      renderStats(); renderWrong(); renderModeCounts(); renderChapterBoard();
+      $("attemptCount").textContent = `${state.attempts.length}`;
+    }
+    const rows = state.attempts.filter((item) => ids.has(item.questionId) && String(item.answeredAt) >= startedAt);
+    const latest = latestAttemptByQuestion(rows);
+    const correct = [...latest.values()].filter((item) => item.correct).length;
+    const duration = examSession
+      ? Math.max(1, Math.round((Date.parse(state.session?.completedAt || new Date().toISOString()) - Date.parse(startedAt)) / 60000))
+      : Math.round(rows.reduce((sum, item) => sum + Number(item.durationMs || 0), 0) / 60000);
+    const wrong = [...latest.values()].filter((item) => !item.correct);
+    const topic = wrong[0]?.knowledge || wrong[0]?.module || "继续保持练习节奏";
+    const total = examSession ? state.filteredQuestions.length : latest.size;
+    $("reportSummary").innerHTML = `<div class="stats-grid"><div class="metric"><span>${examSession ? "交卷题目" : "完成题目"}</span><strong>${total}</strong></div><div class="metric"><span>本次正确率</span><strong>${total ? Math.round(correct / total * 100) : 0}%</strong></div><div class="metric"><span>作答用时</span><strong>${duration} 分钟</strong></div></div><p>${unanswered ? `其中 ${unanswered} 道未答按错误计入。` : ""}${wrong.length ? `建议先复习：${escapeHtml(topic)}，再做错题重刷。` : "本次没有错题，可以继续今日学习。"}</p>`;
+    $("practiceLayout").hidden = true;
+    $("practiceReport").hidden = false;
+    if (state.session?.status === "active") {
+      state.session = { ...state.session, status: "completed", completedAt: new Date().toISOString() };
+      await savePracticeSession(state.session);
+    }
+  } catch (error) {
+    showNotice(`交卷失败：${error.message}`, "error");
+  } finally {
+    state.finishingSession = false;
+    $("nextQuestion").disabled = false;
+  }
 }
 
 function changeQueuePage(delta) {
@@ -470,10 +665,7 @@ function renderCases() {
       <div class="question-meta">${escapeHtml(item.term)} · ${moduleLabel(item.module)}</div>
       <h4>${escapeHtml(item.title)}</h4>
       <p>${escapeHtml(item.description || "暂无题干描述")}</p>
-      <details>
-        <summary>查看问题与参考答案</summary>
-        ${(item.subQuestions || []).map((sub) => `<h5>${escapeHtml(sub.question_label)}</h5><p>${escapeHtml(sub.prompt || "")}</p><p class="analysis">${escapeHtml(sub.reference_answer || "暂无参考答案")}</p>`).join("")}
-      </details>
+      ${(item.subQuestions || []).map((sub, index) => `<div class="case-answer"><h5>${escapeHtml(sub.question_label)}</h5><p>${escapeHtml(sub.prompt || "")}</p><label>我的作答<textarea class="answer-draft" data-kind="case" data-id="${escapeHtml(`${item.id}:${index}`)}" placeholder="先独立写下答案，再对照要点">${escapeHtml(state.drafts.get(`case:${item.id}:${index}`)?.content || "")}</textarea></label><small class="draft-status">${state.drafts.has(`case:${item.id}:${index}`) ? "已恢复草稿" : "输入后自动保存"}</small><details><summary>对照参考答案</summary><p class="analysis">${escapeHtml(sub.reference_answer || "暂无参考答案")}</p></details></div>`).join("")}
     </article>
   `).join("");
 }
@@ -484,8 +676,9 @@ function renderEssays() {
       <div class="question-meta">${escapeHtml(item.term)} · ${moduleLabel(item.module)}</div>
       <h4>${escapeHtml(item.title)}</h4>
       <p>${escapeHtml(item.prompt || "")}</p>
+      <label>我的论文草稿<textarea class="answer-draft" data-kind="essay" data-id="${escapeHtml(item.id)}" placeholder="先写审题思路、项目实践和结果，再查看要点">${escapeHtml(state.drafts.get(`essay:${item.id}`)?.content || "")}</textarea></label><small class="draft-status">${state.drafts.has(`essay:${item.id}`) ? "已恢复草稿" : "输入后自动保存"}</small>
       <details>
-        <summary>查看写作要点</summary>
+        <summary>对照写作要点</summary>
         <p class="analysis">${escapeHtml(item.writingPoints || "暂无写作要点")}</p>
       </details>
     </article>
@@ -505,8 +698,10 @@ function itemCard(question, extra = "") {
 
 function switchView(view) {
   state.currentView = view;
+  if (view === "practice" && !state.session) startSession().catch((error) => showNotice(`会话保存失败：${error.message}`, "error"));
   $("viewTitle").textContent = viewTitles[view] || "练题";
   document.querySelectorAll(".nav-button").forEach((button) => button.classList.toggle("active", button.dataset.view === view));
+  $("examNav").classList.toggle("active", view === "practice" && state.mode === "exam");
   syncTypeButtons();
   document.querySelectorAll(".view").forEach((section) => section.classList.remove("active-view"));
   $(`${view}View`).classList.add("active-view");
@@ -520,7 +715,7 @@ function emptyPracticeMessage() {
   if (state.mode === "review") {
     return {
       meta: "记忆复习 · 暂无到期题",
-      title: "今天没有到期复习题，可以继续顺序练习或重刷错题。",
+      title: "今天没有到期或标记不确定的题，可以继续顺序练习或重刷错题。",
     };
   }
   if (state.mode === "wrong") {
@@ -551,8 +746,13 @@ function syncFilterControls() {
 }
 
 function runMode(mode) {
+  if (state.finishingSession) return;
   state.mode = mode;
+  state.limit = 0;
+  if (mode !== "special") { state.filters.chapter = "all"; state.filters.topic = "all"; state.filters.module = "all"; }
   if (mode === "continue") {
+    state.filters.sourceType = "all";
+    state.filters.term = "all";
     state.filters.status = "all";
   }
   if (mode === "review") {
@@ -577,7 +777,7 @@ function runMode(mode) {
     state.filters.keyword = "";
   }
   if (mode === "special" && state.filters.module === "all") {
-    state.filters.module = summarizeAttempts(state.attempts).weakModules[0]?.module || "architecture";
+    state.filters.module = summarizeAttempts(state.attempts).weakModules[0]?.module || "all";
   }
   if (mode === "special") {
     state.filters.status = "all";
@@ -590,14 +790,19 @@ function runMode(mode) {
   state.retryQuestionId = ["review", "wrong", "favorite"].includes(mode) ? state.filteredQuestions[0]?.id || "" : "";
   state.queuePage = 0;
   switchView("practice");
+  startSession().catch((error) => showNotice(`会话保存失败：${error.message}`, "error"));
   renderPractice();
 }
 
 function runChapter(module) {
+  if (state.finishingSession) return;
   state.mode = "special";
+  state.limit = 0;
   state.filters = {
     ...state.filters,
     module,
+    chapter: "all",
+    topic: "all",
     status: "all",
     keyword: "",
   };
@@ -605,11 +810,15 @@ function runChapter(module) {
   applyFilters();
   state.queuePage = 0;
   switchView("practice");
+  startSession().catch((error) => showNotice(`会话保存失败：${error.message}`, "error"));
   renderPractice();
 }
 
 function syncModeButtons() {
   document.querySelectorAll(".mode-button").forEach((button) => button.classList.toggle("active", button.dataset.mode === state.mode));
+  const examModule = state.mode === "exam";
+  $("examNav").classList.toggle("active", examModule);
+  $("practiceNav").classList.toggle("active", !examModule && state.currentView === "practice");
 }
 
 function syncChapterButtons() {
@@ -638,6 +847,7 @@ async function toggleCurrentFavorite() {
   state.bookmarks = await getBookmarks();
   if (state.mode === "favorite" && !isBookmarked(question.id)) {
     applyFilters();
+    startSession().catch((error) => showNotice(`会话保存失败：${error.message}`, "error"));
   }
   renderPractice();
   renderModeCounts();
@@ -666,7 +876,12 @@ async function downloadDiagnosis() {
 }
 
 async function downloadProgress() {
-  downloadJson("ruankao-progress.json", await exportProgress());
+  try {
+    await Promise.all([state.draftQueue, state.sessionQueue]);
+    downloadJson("ruankao-progress.json", await exportProgress());
+  } catch (error) {
+    showNotice(`备份导出失败：${error.message}`, "error");
+  }
 }
 
 function chooseProgressFile() {
@@ -697,21 +912,26 @@ async function applyPendingProgress() {
     showNotice("先选择一个进度 JSON。", "warn");
     return;
   }
-  if (!confirm("确定用这个 JSON 替换当前浏览器里的练习进度吗？")) return;
-  state.attempts = await importProgress(state.pendingProgress);
-  state.bookmarks = await getBookmarks();
-  state.pendingProgress = null;
-  $("applyProgressImport").disabled = true;
-  applyFilters();
-  renderAll();
-  showNotice("进度已应用。", "ok");
+  if (!confirm(state.pendingProgress.schemaVersion === 2 ? "确定用这份完整备份替换当前浏览器的学习记录吗？建议先导出当前记录。" : "这是旧版备份，仅替换作答和收藏题。确定继续吗？")) return;
+  try {
+    await Promise.all([state.draftQueue, state.sessionQueue]);
+    state.attempts = await importProgress(state.pendingProgress);
+    state.pendingProgress = null;
+    $("applyProgressImport").disabled = true;
+    showNotice("进度已应用，正在刷新学习记录。", "ok");
+    window.setTimeout(() => window.location.reload(), 600);
+  } catch (error) {
+    showNotice(`导入失败，原记录已保留：${error.message}`, "error");
+  }
 }
 
 async function clearProgress() {
   if (!confirm("确定清空所有本地作答记录吗？")) return;
-  await clearProgressData();
+  try { await Promise.all([state.draftQueue, state.sessionQueue]); await clearProgressData(); }
+  catch (error) { showNotice(`清空失败：${error.message}`, "error"); return; }
   state.attempts = [];
   state.bookmarks = [];
+  state.session = null;
   state.pendingProgress = null;
   $("applyProgressImport").disabled = true;
   renderAll();
@@ -726,6 +946,9 @@ function renderProgressPreview(summary, filename = "") {
       <span><b>覆盖题目</b>${summary.answeredQuestions}</span>
       <span><b>错题</b>${summary.wrong}</span>
       <span><b>收藏题</b>${summary.bookmarks}</span>
+      <span><b>备份版本</b>v${summary.schemaVersion}${summary.schemaVersion === 1 ? " · 仅作答与收藏题" : " · 完整学习记录"}</span>
+      <span><b>学习记录</b>${summary.contentState} 条 · 草稿 ${summary.drafts} 篇</span>
+      <span><b>学习事件</b>${summary.learningEvents} 条</span>
       <span><b>最近作答</b>${summary.latestAt ? escapeHtml(formatDateTime(summary.latestAt)) : "暂无"}</span>
     </div>
   `;
@@ -743,12 +966,19 @@ function downloadJson(filename, payload) {
 
 function showNotice(message, kind = "ok") {
   const notice = $("notice");
+  if (noticeTimer) window.clearTimeout(noticeTimer);
   notice.textContent = message;
   notice.className = `notice ${kind}`;
   notice.hidden = false;
-  window.setTimeout(() => {
-    notice.hidden = true;
-  }, 2800);
+  if (kind === "error") {
+    const close = document.createElement("button");
+    close.type = "button";
+    close.textContent = "关闭";
+    close.addEventListener("click", () => { notice.hidden = true; });
+    notice.append(" ", close);
+  } else {
+    noticeTimer = window.setTimeout(() => { notice.hidden = true; }, 2800);
+  }
 }
 
 function moduleLabel(module) {

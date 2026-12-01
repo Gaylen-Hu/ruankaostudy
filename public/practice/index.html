@@ -17,13 +17,12 @@
           </div>
         </div>
         <nav class="nav" aria-label="主导航">
-          <a class="home-link" href="/">← 返回今日学习</a>
-          <button class="nav-button active" data-view="practice" type="button">选择题</button>
-          <button class="nav-button" data-view="wrong" type="button">错题复习</button>
-          <button class="nav-button" data-view="stats" type="button">学习统计</button>
-          <button class="nav-button" data-view="cases" type="button">案例分析</button>
-          <button class="nav-button" data-view="essays" type="button">论文训练</button>
-          <button class="nav-button" data-view="data" type="button">数据管理</button>
+          <a class="home-link" href="/?view=today">今日</a>
+          <a class="home-link" href="/?view=framework">学知识</a>
+          <button id="practiceNav" class="nav-button active" data-view="practice" type="button">做题</button>
+          <button id="examNav" class="nav-button" data-exam-entry type="button">考试</button>
+          <a class="home-link" href="/?view=output">练输出</a>
+          <a class="home-link" href="/?view=review">我的</a>
         </nav>
         <div class="side-stat">
           <span>题库</span>
@@ -47,6 +46,8 @@
           </div>
         </header>
 
+        <nav class="practice-subnav" aria-label="做题与记录"><button class="nav-button" data-view="wrong" type="button">错题</button><button class="nav-button" data-view="stats" type="button">统计</button><button class="nav-button" data-view="cases" type="button">案例</button><button class="nav-button" data-view="essays" type="button">论文</button><button class="nav-button" data-view="data" type="button">数据与备份</button></nav>
+
         <section id="notice" class="notice" hidden></section>
 
         <section id="practiceView" class="view active-view">
@@ -59,18 +60,14 @@
             <button class="mode-button" data-mode="review" type="button">
               <b>记忆复习</b>
               <strong id="reviewModeCount">加载中</strong>
-              <span>错题和到期题优先</span>
+              <span>到期题和不确定题优先</span>
             </button>
             <button class="mode-button" data-mode="special" type="button">
               <b>章节练习</b>
               <strong id="specialModeCount">加载中</strong>
               <span>按模块突破</span>
             </button>
-            <button class="mode-button" data-mode="exam" type="button">
-              <b>真题套卷</b>
-              <strong id="examModeCount">加载中</strong>
-              <span>同一年份刷题</span>
-            </button>
+            <span id="examModeCount" hidden>加载中</span>
             <button class="mode-button" data-mode="wrong" type="button">
               <b>错题重刷</b>
               <strong id="wrongModeCount">加载中</strong>
@@ -132,7 +129,7 @@
             </div>
           </details>
 
-          <div class="practice-layout">
+          <div class="practice-layout" id="practiceLayout">
             <section class="question-panel">
               <div class="question-paper">
                 <div class="question-topline">
@@ -143,9 +140,12 @@
                   <div class="question-progress" id="questionProgress">0/0</div>
                 </div>
                 <div id="optionList" class="option-list"></div>
+                <label class="answer-confirm-toggle"><input id="confirmSelection" type="checkbox" /> 选定后再确认作答</label>
                 <div class="answer-row">
+                  <button id="submitSelected" type="button" hidden>确认作答</button>
                   <button id="prevQuestion" type="button">上一题</button>
                   <button id="nextQuestion" class="primary" type="button">下一题</button>
+                  <button id="finishExam" class="finish-exam" type="button" hidden>交卷并查看答案</button>
                   <button id="toggleFavorite" type="button">收藏本题</button>
                 </div>
                 <div id="answerResult" class="answer-result" hidden></div>
@@ -165,6 +165,13 @@
               <div id="questionQueue" class="question-queue"></div>
             </aside>
           </div>
+
+          <section id="practiceReport" class="panel practice-report" hidden>
+            <p class="eyebrow">本次训练</p>
+            <h3>训练已结束</h3>
+            <div id="reportSummary"></div>
+            <div class="button-row"><button id="reportBack" type="button">回看本次题目</button><button id="reportHome" class="primary" type="button">返回今日学习</button></div>
+          </section>
 
           <details class="study-drawer">
           <summary>
@@ -236,7 +243,7 @@
           <div class="data-grid">
             <div class="panel">
               <h3>进度存档</h3>
-              <p>导出的 JSON 包含作答记录和收藏题。换电脑、换浏览器时，先读取文件摘要，再确认导入替换当前进度。</p>
+              <p>完整备份包含作答、收藏、阅读、回忆、个人计划、未完成训练和草稿。换浏览器前先导出；导入前可预览范围，建议保留当前备份。</p>
               <div id="progressPreview" class="progress-preview">
                 <p class="muted">还没有读取进度 JSON。</p>
               </div>
@@ -254,7 +261,7 @@
             </div>
             <div class="panel">
               <h3>清空本地记录</h3>
-              <p>只清空当前浏览器里的作答记录和收藏题，不影响你已经导出的 JSON 文件。</p>
+              <p>清空当前浏览器里的作答、题目收藏、不确定标记和未完成练习；资料阅读、论文草稿与已导出的备份仍保留。</p>
               <div class="button-row">
                 <button id="clearProgress" class="danger" type="button">清空记录</button>
               </div>

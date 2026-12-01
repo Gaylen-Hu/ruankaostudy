@@ -1,3 +1,8 @@
 node_modules/
 dist/
 .DS_Store
+.env
+temp/0919/
+temp/0919-imported/
+temp/0919-inventory.json
+*.downloading

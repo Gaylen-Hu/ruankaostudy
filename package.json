@@ -7,10 +7,14 @@
     "dev": "vite",
     "build:content": "node scripts/build-study-content.mjs && node scripts/clean-practice-bank.mjs",
     "validate:data": "node scripts/validate-study-data.mjs",
+    "test": "node --test",
     "build": "npm run build:content && npm run validate:data && vite build && node scripts/prepare-server.mjs",
-    "start": "vite preview"
+    "start": "vite preview",
+    "server": "node server/index.js",
+    "build:web": "vite build"
   },
   "dependencies": {
+    "mysql2": "^3.24.6",
     "react": "19.1.1",
     "react-dom": "19.1.1"
   },

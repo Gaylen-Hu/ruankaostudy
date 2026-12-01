@@ -1,0 +1,168 @@
+{
+  "topicId": "hadoop-eco",
+  "title": "Hadoop 与大数据生态组件",
+  "minutes": 30,
+  "hook": "大数据架构组件名字多到让人眼花？其实软考高级只考“谁干什么活、场景怎么选”。把 HDFS、YARN、Hive、HBase、Spark、Kafka、Flink 这张分工网织清楚，上午概念题和下午大数据案例选型题就能一网打尽。",
+  "goals": [
+    "掌握 Hadoop 核心三驾马车（HDFS、MapReduce、YARN）的职责分工与主从架构",
+    "清晰区分 Hive（离线数仓）与 HBase（实时列式 NoSQL）的定位与适用场景",
+    "理解 Spark（内存计算）、Kafka（分布式消息队列）与 Flink（原生流处理）的核心优势与选型",
+    "掌握 Sqoop、Flume、ZooKeeper、Oozie、Ambari 等周边组件作用及 Lambda/Kappa 架构组合"
+  ],
+  "prerequisites": ["ai-bigdata", "warehouse-analytics"],
+  "sections": [
+    {
+      "id": "s1",
+      "title": "Hadoop 核心三驾马车：存、算、管各司其职",
+      "body": "面对 TB/PB 级海量数据，**Hadoop** 用大量廉价普通机器组成集群，靠三大核心组件撑起地基：\n\n1. **HDFS（分布式文件系统）——管“存”**\n   - **主从架构**：主节点 **NameNode** 管目录树与元数据；从节点 **DataNode** 实际存被切分的数据块（Block），靠多副本容错。\n   - **特点**：适合**超大文件、一次写入多次读取、高吞吐批处理**；不适合海量小文件或低延迟随机修改。\n2. **MapReduce（分布式计算框架）——管“算”**\n   - 按 **Map（分解）** 和 **Reduce（合并）** 两阶段并行处理 **Key-Value 键值对**。\n   - 核心原则：**“移动计算，而非移动数据”**（程序发到数据所在节点本地执行，省网络带宽）。短板是中间结果落盘，实时性差。\n3. **YARN（统一资源管理器）——管“调度”**\n   - 主节点 **ResourceManager** 统筹集群 CPU/内存，从节点 **NodeManager** 将本机资源封装为 **Container（容器）**，可同时为 MapReduce、Spark、Flink 分配与监控资源。",
+      "analogy": "把集群看作巨型分拣中心：HDFS 是拆箱多备份存货并由总台（NameNode）登记位置的仓库；YARN 是分配工人和叉车（Container）的调度主管；MapReduce 是分组清点再汇总的作业法。",
+      "keyPoints": [
+        "Hadoop 三大核心：HDFS（分布式存储）、MapReduce（批处理计算）、YARN（资源管理与调度）",
+        "HDFS 主节点 NameNode 管元数据、从节点 DataNode 存数据块，适合大文件高吞吐",
+        "MapReduce 核心原则是“移动计算而非移动数据”；YARN 用 Container 统一调度多计算框架资源"
+      ],
+      "check": {
+        "question": "在 Hadoop 体系中，负责将集群的 CPU、内存等计算资源抽象为 Container，并为 MapReduce、Spark 等多个框架统一分配和监控资源的组件是：",
+        "options": { "A": "HDFS", "B": "YARN", "C": "Hive", "D": "Sqoop" },
+        "answer": "B",
+        "explain": "YARN（Yet Another Resource Negotiator）是 Hadoop 的统一资源管理与作业调度层，由 ResourceManager 和 NodeManager 组成，通过 Container 隔离并分配集群资源。"
+      }
+    },
+    {
+      "id": "s2",
+      "title": "离线数仓与实时宽表：Hive vs HBase 怎么分？",
+      "body": "**Hive** 和 **HBase** 虽然底层都跑在 HDFS 上，但定位完全互补：\n\n- **Hive（离线数据仓库）**：让分析师写类 SQL 语句（**HiveQL**），借助 **Metastore（元数据服务）** 自动编译成 MapReduce/Spark 作业去扫描 HDFS。支持自定义函数（UDF），适合 **T+1 离线汇总分析（OLAP）**，但延迟高（秒～分钟级），不支持单行高频实时增删改。\n- **HBase（分布式列式 NoSQL）**：仿照 Google Bigtable，按**列族**存海量稀疏宽表，弥补 HDFS 不能随机读写的短板，支持按 RowKey 进行**毫秒级实时随机读写**与 RegionServer 自动故障转移。但它不是传统 RDBMS，**无原生 SQL、复杂 Join、触发器和二级索引**。\n\n一句话区分：**写 SQL 跑离线统计报表选 Hive；海量明细毫秒级实时点查写入选 HBase。**（早期生态中 **Pig** 用脚本做数据流分析、**Mahout** 做分布式机器学习推荐，了解定位即可。）",
+      "analogy": "Hive 像财务部审计室，递一张 SQL 单子翻遍全库几分钟出汇总报表；HBase 像医院电子病历速查柜，报出编号（RowKey）一瞬间抽出或更新记录。",
+      "keyPoints": [
+        "Hive 是基于 HDFS 的离线数据仓库，核心是“用 HiveQL 写 SQL 自动转批处理作业”，偏向 OLAP",
+        "HBase 是基于 HDFS 的分布式列式 NoSQL，支持海量稀疏数据的毫秒级实时随机读写",
+        "HBase 无原生复杂 Join、事务与二级索引，查询高度依赖 RowKey 设计"
+      ],
+      "check": {
+        "question": "某电信运营商需要存储百亿级用户通话详单，要求客服系统输入手机号和时间戳后能在几十毫秒内实时查出对应明细，且数据结构稀疏、需持续水平扩容。最适合选用的存储组件是：",
+        "options": { "A": "Hive", "B": "HBase", "C": "MapReduce", "D": "Flume" },
+        "answer": "B",
+        "explain": "百亿级稀疏明细数据、毫秒级实时随机点查、水平扩展，正是分布式列式数据库 HBase 的典型主场；Hive 适合离线批量汇总分析，延迟较高。"
+      }
+    },
+    {
+      "id": "s3",
+      "title": "计算引擎演进与消息枢纽：Spark、Kafka 与 Flink",
+      "body": "传统 MapReduce 频繁写磁盘太慢，现代大数据计算与流转层形成“**Spark + Kafka + Flink**”铁三角：\n\n1. **Spark（通用内存计算引擎）**：基于内存缓存中间结果与 DAG 优化，比 MapReduce 快数十倍，尤其适合迭代计算与交互式分析。生态全家桶涵盖 **Spark SQL**（结构化查询）、**Spark Streaming**（微批流处理）、**MLlib**（机器学习）和 **GraphX**（图计算）。\n2. **Kafka（分布式高吞吐消息队列）**：实时链路的“**蓄水池与高速公路**”，承接高并发日志与事件流，提供**削峰填谷、系统解耦、多副本持久化与按偏移量回溯**能力。\n3. **Flink（原生实时流处理引擎）**：区别于 Spark Streaming 的“微批处理（秒级）”，Flink 是真正的**逐条事件驱动原生流处理**，具备**毫秒级超低延迟**、精确一次（Exactly-Once）状态容错与**流批一体**（将批视为有界流），是实时风控、实时大屏的首选。",
+      "analogy": "MapReduce 是每道工序都把半成品搬回仓库（磁盘）；Spark 是直接在工作台（内存）连续加工；Kafka 是连接车间的巨型传送带；Flink 是传送带上毫秒级逐件处理的质检机械臂。",
+      "keyPoints": [
+        "Spark 主打内存计算，生态齐全（SQL/Streaming/MLlib/GraphX），Spark Streaming 属微批处理",
+        "Kafka 负责海量实时数据的缓冲削峰、解耦与可回溯分发",
+        "Flink 是原生逐条流处理引擎，毫秒级低延迟且支持流批一体，是实时计算首选"
+      ],
+      "check": {
+        "question": "某金融反欺诈系统要求对每一笔交易事件进行毫秒级实时规则计算与状态聚合，且需保证计算状态精确一次（Exactly-Once）。最适合的计算引擎是：",
+        "options": { "A": "MapReduce", "B": "Hive", "C": "Flink", "D": "Sqoop" },
+        "answer": "C",
+        "explain": "Flink 是原生事件驱动流处理引擎，具备毫秒级低延迟、强大的有状态计算与 Exactly-Once 容错能力，完美契合实时金融风控与反欺诈场景。"
+      }
+    },
+    {
+      "id": "s4",
+      "title": "采集、协调、调度与运维：五大高频周边组件",
+      "body": "数据怎么入湖、作业谁来定时调度、集群谁来协调监控，全靠以下五个高频组件：\n\n| 组件 | 定位 | 核心原理与考点 |\n|---|---|---|\n| **Sqoop** | 结构化数据互导 | **MySQL/Oracle 等关系库 ↔ HDFS/Hive** 双向并行传输（底层跑 MapReduce） |\n| **Flume** | 日志与事件采集 | 收集非结构化海量日志，三部件：**Source（源）→ Channel（缓冲）→ Sink（目标）** |\n| **ZooKeeper** | 分布式协调管家 | 维护配置、命名服务、分布式锁、高可用选主（HDFS/HBase/Kafka 依赖） |\n| **Oozie** | 工作流调度框架 | 用 **DAG（有向无环图）** 编排作业依赖，含**控制流节点**与**操作节点** |\n| **Ambari** | 集群运维与监控 | Web 图形化一站式完成 Hadoop 服务的**安装配置、启停管理与监控告警** |\n\n**高频辨析**：关系库导 HDFS 选 **Sqoop**；上百台服务器日志实时采集选 **Flume**。",
+      "analogy": "Sqoop 是从正规仓库（MySQL）开卡车拉货；Flume 是各街口铺管道收集雨水（日志）；ZooKeeper 是交警总台；Oozie 是排班闹钟表；Ambari 是物业中控大屏。",
+      "keyPoints": [
+        "Sqoop 负责 RDBMS ↔ HDFS 结构化双向传输；Flume 负责日志采集（Source → Channel → Sink）",
+        "ZooKeeper 提供分布式协调、配置管理与高可用选主（CP 特性）",
+        "Oozie 用 DAG 编排作业依赖调度；Ambari 负责集群安装、管理与监控"
+      ],
+      "check": {
+        "question": "某互联网公司需要将分布在上百台应用服务器上的实时访问日志采集并汇聚到 Kafka 与 HDFS 中，在 Hadoop 生态中最常选用的采集组件及其核心三要素是：",
+        "options": {
+          "A": "Sqoop；Map、Reduce、Container",
+          "B": "Flume；Source、Channel、Sink",
+          "C": "Oozie；NameNode、DataNode、Metastore",
+          "D": "Ambari；Producer、Broker、Consumer"
+        },
+        "answer": "B",
+        "explain": "Flume 专为分布式海量日志与事件数据采集而设计，其经典三段式架构为 Source（数据源接入）→ Channel（内存/文件缓冲）→ Sink（下沉写入目标）。"
+      }
+    },
+    {
+      "id": "s5",
+      "title": "大数据架构选型实战：Lambda、Kappa 与典型链路",
+      "body": "软考案例常考把组件串成完整链路，以及 **Lambda 与 Kappa 架构**的权衡：\n\n**1. 两条标准数据链路**\n- **离线批处理（T+1 数仓）**：MySQL（**Sqoop**）+ 日志（**Flume**）→ **HDFS** → **Hive / Spark**（**YARN** 调度、**Oozie** 编排）→ BI 报表。\n- **实时流处理（秒级大屏/风控）**：日志（**Flume**）→ **Kafka** 削峰 → **Flink** 实时计算 → 结果写 **HBase / Redis** 供高并发查询。\n\n**2. Lambda vs Kappa 架构（高频必考）**\n- **Lambda 架构（批流双链路）**：同时建**批处理层**（HDFS + Spark，保最终全量精准）和**速度层**（Kafka + Flink，保实时低延迟），由**服务层**合并视图。**优点**：容错强、精准兼实时；**缺点**：同一逻辑要维护**两套代码**，运维重、口径易不一致。\n- **Kappa 架构（纯流架构）**：**砍掉批处理层**，一切皆流，统一用 **Kafka（长周期留存）+ Flink（流批一体）** 处理；需重算历史时重置偏移量重放 Kafka 数据即可。**优点**：只维护**一套代码**；**缺点**：对消息队列存储和流重算能力要求较高。",
+      "analogy": "Lambda 像白天用计算器快速估数（速度层）、晚上翻总账精算对账（批处理层）；Kappa 则是把单据排成一条长流水带（Kafka），用同一台机器（Flink）既算实时又支持倒带重算。",
+      "keyPoints": [
+        "离线数仓标准链路：Sqoop/Flume → HDFS → Hive/Spark（YARN 调度）→ BI",
+        "实时计算标准链路：Flume → Kafka → Flink → HBase/Redis",
+        "Lambda 是批+流双层（准确但需维护两套代码），Kappa 砍掉批层用 Kafka 重放+流引擎统一维护一套代码"
+      ],
+      "check": {
+        "question": "相比 Lambda 架构，Kappa 架构在解决大数据系统“开发运维复杂度高、批流口径不一致”痛点时采取的核心改进是：",
+        "options": {
+          "A": "彻底放弃实时计算，全部退回每天一次的 MapReduce 批处理",
+          "B": "去除独立的批处理层，用消息队列（如 Kafka）留存数据并统一由流处理引擎（如 Flink）完成实时与重算任务",
+          "C": "用关系型数据库 MySQL 替代 HDFS 和 Kafka",
+          "D": "增加第三条离线校验链路以进一步提高冗余度"
+        },
+        "answer": "B",
+        "explain": "Kappa 架构的核心思想是“一切皆流”，移除批处理层，仅维护一套流处理代码，历史数据重算通过消息队列回放流数据完成，从而消除批流双写代码的维护负担。"
+      }
+    }
+  ],
+  "comparisons": [
+    {
+      "title": "HDFS vs Hive vs HBase 存储与数仓定位对比",
+      "columns": ["组件", "本质定位", "访问方式", "延迟特点", "典型适用场景"],
+      "rows": [
+        ["HDFS", "分布式文件系统", "文件块读写（API/命令行）", "高吞吐、不支持随机修改", "海量原始大文件底层存储"],
+        ["Hive", "离线数据仓库工具", "类 SQL（HiveQL）", "高延迟（秒～分钟级）", "T+1 报表、海量历史数据 OLAP 汇总分析"],
+        ["HBase", "分布式列式 NoSQL 数据库", "RowKey / Java API / Thrift", "低延迟（毫秒级随机读写）", "百亿级稀疏明细数据实时查询与写入"]
+      ]
+    },
+    {
+      "title": "MapReduce vs Spark vs Flink 计算引擎对比",
+      "columns": ["引擎", "核心计算方式", "延迟水平", "主要优势", "典型适用场景"],
+      "rows": [
+        ["MapReduce", "基于磁盘的批处理", "高（分钟～小时级）", "极其稳定、容错成熟", "超大规模历史离线批处理"],
+        ["Spark", "基于内存的 DAG 批/微批计算", "中低（秒级）", "内存计算快、生态全家桶齐全", "离线数仓加速、迭代机器学习、交互式分析"],
+        ["Flink", "原生逐条流处理（流批一体）", "极低（毫秒级）", "真流处理、强状态管理、Exactly-Once", "实时风控、实时大屏、实时推荐、Kappa 架构"]
+      ]
+    }
+  ],
+  "examTips": [
+    { "signal": "题干提到“移动计算而非移动数据”“Map 与 Reduce 键值分治”", "think": "选 MapReduce" },
+    { "signal": "题干提到“海量日志采集”“Source/Channel/Sink”", "think": "选 Flume；若是“MySQL 等关系库与 HDFS 互导”则选 Sqoop" },
+    { "signal": "题干提到“类 SQL 离线汇总分析（OLAP）” vs “海量数据毫秒级随机读写”", "think": "前者选 Hive，后者选 HBase" },
+    { "signal": "题干提到“内存计算快、微批处理、集成 MLlib/GraphX”", "think": "选 Spark" },
+    { "signal": "题干提到“毫秒级原生流处理、流批一体、实时风控”", "think": "选 Flink（前端常配 Kafka 缓冲削峰）" },
+    { "signal": "题干提到“同时维护批处理层和速度层、两套代码” vs “去除批处理层、重放消息队列”", "think": "前者是 Lambda 架构，后者是 Kappa 架构" }
+  ],
+  "mnemonics": [
+    "Hadoop 三核心：“HDFS 存大块，MR 算键值，YARN 管容器”",
+    "采集双兄弟：“关系库找 Sqoop，收日志找 Flume（源通沉：Source-Channel-Sink）”",
+    "分析与计算：“离线 SQL 用 Hive，实时点查用 HBase；内存全能选 Spark，毫秒真流选 Flink”"
+  ],
+  "workedExample": {
+    "question": "某网约车平台需要构建新一代大数据平台，既要支持每天凌晨将 MySQL 业务库中的订单数据导入数据湖做全量财务对账，又要支持将海量司机实时定位日志接入后进行毫秒级供需热力图计算，并将热点结果供前端高并发实时查询。下列组件选型组合最合理的是：",
+    "options": {
+      "A": "Flume 导 MySQL → HBase 做离线对账 → MapReduce 算实时热力图 → Hive 供前端查询",
+      "B": "Sqoop 导 MySQL 入 HDFS，Hive/Spark 做离线对账；Flume 采日志入 Kafka，Flink 做毫秒级热力计算，结果写入 Redis/HBase 供实时查询",
+      "C": "Oozie 替代 Kafka 做消息缓冲；Ambari 替代 YARN 做计算调度",
+      "D": "全部数据只存入单机 MySQL，用 ZooKeeper 完成海量数据分布式计算"
+    },
+    "answer": "B",
+    "steps": [
+      "拆解离线需求（MySQL 定时导入 + 全量财务对账）→ 关系库与 HDFS 互导选 Sqoop，离线批量汇总选 HDFS + Hive/Spark，排除 A 中的 Flume 导库与 HBase 离线对账",
+      "拆解实时需求（海量定位日志采集 + 毫秒级热力计算）→ 日志采集选 Flume，高吞吐缓冲削峰选 Kafka，毫秒级原生流处理选 Flink，排除 A 中的 MapReduce（延迟太高）",
+      "拆解查询需求（前端高并发实时查询结果）→ 实时计算结果应写入低延迟的 Redis 或 HBase，而非离线数仓 Hive",
+      "排除 C、D：Oozie 是工作流调度、Ambari 是集群监控、ZooKeeper 是分布式协调，均不能替代消息队列或计算引擎",
+      "综合比对，答案选 B"
+    ]
+  },
+  "summary": [
+    "Hadoop 三驾马车各司其职：HDFS 管海量高吞吐存储，MapReduce 管分布式批计算，YARN 用 Container 管集群资源调度",
+    "Hive（离线 SQL 数仓）与 HBase（实时随机读写列式 NoSQL）都运行在 HDFS 之上，但延迟与场景完全互补",
+    "计算与流转铁三角：Spark 主打内存计算与多场景生态，Kafka 负责实时数据削峰解耦，Flink 主打毫秒级原生流处理与流批一体",
+    "周边五件套：Sqoop 导关系库、Flume 采日志、ZooKeeper 做协调选主、Oozie 编排 DAG 调度、Ambari 管集群运维",
+    "架构模式上，Lambda 兼顾批流精准但需两套代码，Kappa 以 Kafka+Flink 统一纯流处理降低维护成本"
+  ],
+  "sources": ["2705 架构师培训 · 新考点强化：Hadoop 生态核心组件介绍", "软考系统架构设计师 · 未来信息综合技术与大数据架构"]
+}

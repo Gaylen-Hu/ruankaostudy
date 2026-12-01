@@ -47,6 +47,7 @@ export function buildPracticeSet(questions, attempts, options = {}) {
   const dailyCount = Number(options.dailyCount || defaultDailyCount);
   const pool = sortQuestionsForPractice(filterQuestions(questions, attempts, { ...filters, status: "all" }));
   const bookmarked = new Set(options.bookmarkedIds || []);
+  const uncertain = new Set(options.uncertainIds || []);
 
   if (mode === "continue" || mode === "daily") {
     return continueFromLatest(pool, attempts);
@@ -54,7 +55,7 @@ export function buildPracticeSet(questions, attempts, options = {}) {
 
   if (mode === "review") {
     return buildMemoryCards(pool, attempts, { now: options.now })
-      .filter((card) => card.due)
+      .filter((card) => card.due || uncertain.has(card.questionId))
       .sort((a, b) => a.dueAt.localeCompare(b.dueAt) || b.wrongCount - a.wrongCount || a.questionOrder - b.questionOrder)
       .map((card) => card.question)
       .slice(0, Math.max(1, dailyCount));
@@ -211,9 +212,10 @@ export function summarizeMemory(questions, attempts, options = {}) {
 }
 
 export function summarizeProgressPayload(payload) {
-  if (!payload || payload.schemaVersion !== 1 || !Array.isArray(payload.attempts)) {
+  if (!payload || ![1, 2].includes(payload.schemaVersion) || !Array.isArray(payload.attempts)) {
     throw new Error("进度 JSON 格式不正确");
   }
+  if (payload.schemaVersion === 2 && ![payload.bookmarks, payload.meta, payload.contentState, payload.learningEvents].every(Array.isArray)) throw new Error("完整备份缺少学习记录");
   const attempts = payload.attempts;
   const bookmarks = Array.isArray(payload.bookmarks) ? payload.bookmarks : [];
   const latest = latestAttemptByQuestion(attempts);
@@ -229,6 +231,9 @@ export function summarizeProgressPayload(payload) {
     answeredQuestions: latest.size,
     wrong,
     bookmarks: bookmarks.length,
+    contentState: payload.contentState?.length || 0,
+    learningEvents: payload.learningEvents?.length || 0,
+    drafts: payload.contentState?.filter((item) => ["draft", "essay-draft"].includes(item.kind)).length || 0,
     latestAt,
   };
 }
@@ -520,5 +525,5 @@ function latestRealTerm(questions) {
 }
 
 function inferWeakModule(attempts) {
-  return summarizeAttempts(attempts).weakModules[0]?.module || "architecture";
+  return summarizeAttempts(attempts).weakModules[0]?.module || "all";
 }

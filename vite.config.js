@@ -3,5 +3,6 @@ import react from "@vitejs/plugin-react";
 
 export default defineConfig({
   plugins: [react()],
-  build: { outDir: "dist/client", emptyOutDir: true }
+  server: { proxy: { "/api": { target: `http://127.0.0.1:${process.env.API_PORT || 8787}`, changeOrigin: true } } },
+  build: { outDir: "dist/client", emptyOutDir: true },
 });

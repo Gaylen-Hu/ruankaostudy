@@ -1,0 +1,10 @@
+{
+  "available": {
+    "ep01-quality-atam": "/audio/ep01-quality-atam.m4a",
+    "ep02-arch-styles": "/audio/ep02-arch-styles.m4a",
+    "ep03-db-redis": "/audio/ep03-db-redis.m4a",
+    "ep04-security-reliability": "/audio/ep04-security-reliability.m4a",
+    "ep05-cloud-ai": "/audio/ep05-cloud-ai.m4a",
+    "ep06-case-essay": "/audio/ep06-case-essay.m4a"
+  }
+}

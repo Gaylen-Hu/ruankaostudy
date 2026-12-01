@@ -178,7 +178,17 @@ const discoveredFiles = (await readdir("temp", { withFileTypes: true }))
   .map((entry) => entry.name)
   .sort((a, b) => a.localeCompare(b, "zh-CN"));
 
-const sources = discoveredFiles.map((file, index) => {
+let importedSources = [];
+try {
+  const importManifest = JSON.parse(await readFile(path.join("temp", "0919-imported", "manifest.json"), "utf8"));
+  importedSources = importManifest.sources.map(({ key, title, description, category, file, originalPath, sha256, status }) => ({
+    key, title, description, category, file, originalPath, sha256, status,
+  }));
+} catch (error) {
+  if (error?.code !== "ENOENT") throw error;
+}
+
+const sources = [...discoveredFiles.map((file, index) => {
   const rule = sourceRules.find((item) => item.match.test(file));
   if (rule) return { ...rule, file };
   const title = file
@@ -192,7 +202,7 @@ const sources = discoveredFiles.map((file, index) => {
     category: "extra",
     file,
   };
-}).sort((a, b) => {
+}), ...importedSources].sort((a, b) => {
   const aIndex = sourceRules.findIndex((rule) => rule.key === a.key);
   const bIndex = sourceRules.findIndex((rule) => rule.key === b.key);
   return (aIndex < 0 ? 999 : aIndex) - (bIndex < 0 ? 999 : bIndex);
@@ -470,4 +480,17 @@ const payload = {
 
 await mkdir(path.join("public", "data"), { recursive: true });
 await writeFile(path.join("public", "data", "study-content.json"), JSON.stringify(payload), "utf8");
+const summary = {
+  schemaVersion: payload.schemaVersion,
+  manifest: { ...payload.manifest, itemCount: payload.items.length },
+  chapters: payload.chapters,
+  learningPlan: payload.learningPlan,
+  topicSummaries: payload.topicSummaries,
+  teachingUnits: payload.teachingUnits,
+};
+await writeFile(path.join("public", "data", "study-summary.json"), JSON.stringify(summary), "utf8");
+await mkdir(path.join("public", "data", "topics"), { recursive: true });
+for (const topicId of new Set(payload.items.map((item) => item.topicId))) {
+  await writeFile(path.join("public", "data", "topics", `${topicId}.json`), JSON.stringify(payload.items.filter((item) => item.topicId === topicId)), "utf8");
+}
 console.log(`Generated ${payload.manifest.pageCount} indexed pages from ${payload.manifest.sourceCount} sources.`);

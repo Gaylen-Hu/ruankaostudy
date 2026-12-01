@@ -4,6 +4,8 @@ import { teachingSupplements } from "../app/teaching-supplements.js";
 
 const study = JSON.parse(await readFile(new URL("../public/data/study-content.json", import.meta.url), "utf8"));
 const bank = JSON.parse(await readFile(new URL("../public/practice/data/bank.json", import.meta.url), "utf8"));
+const summary = JSON.parse(await readFile(new URL("../public/data/study-summary.json", import.meta.url), "utf8"));
+const bankIndex = JSON.parse(await readFile(new URL("../public/practice/data/bank-index.json", import.meta.url), "utf8"));
 const failures = [];
 const assert = (condition, message) => { if (!condition) failures.push(message); };
 const chapterIds = new Set(knowledgeFramework.map((chapter) => chapter.id));
@@ -11,8 +13,15 @@ const topicIds = new Set(knowledgeFramework.flatMap((chapter) => [...chapter.top
 const meaningless = /^(解析|例如|例|答案|参考答案|说明|知识点|问题)[：:]?$/;
 
 assert(study.schemaVersion === 4, "study-content schemaVersion 应为 4");
-assert(study.pages.filter((page) => page.frameworkStatus === "organized").length === 753, "应有 753 页有效资料进入知识框架");
-assert(study.pages.filter((page) => page.frameworkStatus === "reference").length === 2, "应保留 2 页参考索引");
+assert(summary.manifest.itemCount === study.items.length, "首页摘要资料总数必须一致");
+assert(bankIndex.choices.length === bank.choices.length, "题库索引数量必须一致");
+for (const topicId of new Set(study.items.map((item) => item.topicId))) {
+  const shard = JSON.parse(await readFile(new URL(`../public/data/topics/${topicId}.json`, import.meta.url), "utf8"));
+  assert(shard.length === study.items.filter((item) => item.topicId === topicId).length, `${topicId} 资料分片数量必须一致`);
+}
+assert(study.pages.filter((page) => page.frameworkStatus === "organized").length >= 753, "有效资料页数不能少于原有 753 页");
+assert(study.pages.filter((page) => page.frameworkStatus === "reference").length >= 2, "至少应保留原有 2 页参考索引");
+assert(study.sources.filter((source) => source.key.startsWith("batch0919_")).length === 23, "0919 批次应接入 23 份去重资料");
 assert(study.items.length > 0, "语义条目不能为空");
 assert(!study.items.some((item) => meaningless.test(item.title)), "语义条目不能使用无意义标题");
 assert(study.items.every((item) => chapterIds.has(item.chapterId) && topicIds.has(item.topicId)), "所有语义条目必须映射到合法章节与主题");
@@ -35,12 +44,13 @@ assert(teachingUnits.every((unit) => unit.retrievalPrompts.length >= 3 && unit.s
 for (const [type, rows] of [["选择题", bank.choices], ["案例", bank.cases], ["论文", bank.essays]]) {
   assert(rows.every((item) => chapterIds.has(item.chapterId) && topicIds.has(item.topicId)), `${type}必须全部映射章节与主题`);
 }
-assert(bank.choices.length === 1778, "可作答选择题应为 1778 道");
+assert(bank.choices.length === 1848, "可作答选择题应为 1848 道（含 2026 年上半年真题 70 道）");
+assert(bank.choices.filter((item) => item.term === "2026年上半年" && item.sourceType === "real").length === 70, "2026 年上半年真题应完整导入第 1—70 题");
 assert(bank.excludedChoices.length === 44, "应保留 44 道缺图排除题");
 
 if (failures.length) {
   console.error(failures.map((message) => `- ${message}`).join("\n"));
   process.exitCode = 1;
 } else {
-  console.log(`Validated: 753 organized pages, ${study.items.length} semantic items, 52 topics, ${bank.choices.length} active choices.`);
+  console.log(`Validated: ${study.pages.filter((page) => page.frameworkStatus === "organized").length} organized pages, ${study.items.length} semantic items, 52 topics, ${bank.choices.length} active choices.`);
 }
